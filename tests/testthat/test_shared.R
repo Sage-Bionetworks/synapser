@@ -104,6 +104,31 @@ test_that(".modelsFunctionFilter keeps the public module-level query functions",
 })
 
 # ---------------------------------------------------------------------------
+# .curatorFunctionFilter
+# ---------------------------------------------------------------------------
+
+test_that(".curatorFunctionFilter passes through synchronous functions", {
+  for (fnName in c(
+    "create_record_based_metadata_task",
+    "create_file_based_metadata_task",
+    "get_or_create_curator_grid",
+    "query_schema_registry",
+    "generate_jsonschema",
+    "generate_jsonld",
+    "register_jsonschema",
+    "bind_jsonschema"
+  )) {
+    x <- list(name = fnName)
+    expect_equal(x, .curatorFunctionFilter(x), info = fnName)
+  }
+})
+
+test_that(".curatorFunctionFilter returns NULL for async functions", {
+  expect_null(.curatorFunctionFilter(list(name = "register_jsonschema_async")))
+  expect_null(.curatorFunctionFilter(list(name = "bind_jsonschema_async")))
+})
+
+# ---------------------------------------------------------------------------
 # .operationsFunctionNamesFilter
 # ---------------------------------------------------------------------------
 

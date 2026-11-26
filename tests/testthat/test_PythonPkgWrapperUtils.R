@@ -2533,6 +2533,64 @@ test_that("defineFunctionalClassMethod generic errors for unregistered class", {
   )
 })
 
+test_that("defineFunctionalClassMethod generic dispatches on a dotted Python class tag", {
+  # Objects taken out of a returned tuple/list keep reticulate's full dotted
+  # class path, e.g. the CurationTask in
+  # synCreateRecordBasedMetadataTask(...)[[2]].
+  ns <- environment(defineFunctionalClassMethod)
+  original_gateway <- get(".gateway", envir = ns)
+  if (bindingIsLocked(".gateway", ns)) {
+    unlockBinding(".gateway", ns)
+  }
+  invoked <- new.env()
+  assign(
+    ".gateway",
+    list(invoke = function(method, args, kwargs) {
+      invoked$instance <- method[[1]]
+      invoked$methodName <- method[[2]]
+      "ok"
+    }),
+    envir = ns
+  )
+  on.exit(assign(".gateway", original_gateway, envir = ns), add = TRUE)
+
+  localNs <- new.env(parent = ns)
+  localDefineFunctionalClassMethod <- defineFunctionalClassMethod
+  environment(localDefineFunctionalClassMethod) <- localNs
+
+  pyParams <- list(
+    args = list("self"),
+    defaults = list(),
+    varargs = NULL,
+    keywords = NULL
+  )
+  localDefineFunctionalClassMethod(
+    "synapseclient.models",
+    "CurationTask",
+    "dotted_dispatch_check",
+    pyParams
+  )
+  on.exit(
+    rm(
+      list = "synDottedDispatchCheck_CurationTask",
+      envir = .functionalMethodDispatch
+    ),
+    add = TRUE
+  )
+
+  fn <- get("synDottedDispatchCheck", envir = localNs)
+  obj <- structure(
+    list(),
+    class = c(
+      "synapseclient.models.curation.CurationTask",
+      "python.builtin.object"
+    )
+  )
+  expect_equal(fn(obj), "ok")
+  expect_identical(invoked$instance, obj)
+  expect_equal(invoked$methodName, "dotted_dispatch_check")
+})
+
 test_that("defineFunctionalClassMethod applies functionNameMapping to generic name", {
   ns <- environment(defineFunctionalClassMethod)
   original_gateway <- get(".gateway", envir = ns)

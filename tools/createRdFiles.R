@@ -46,3 +46,13 @@ generateRdFiles(
     generateFunctionalInterface = TRUE,
     functionNameMapping = .functionNameMappingSynapseclientModels()
 )
+reticulate::py_run_string("import synapseclient.extensions.curator")
+generateRdFiles(
+    srcRootDir,
+    pyPkg = "synapseclient",
+    container = "synapseclient.extensions.curator",
+    functionFilter = .curatorFunctionFilter,
+    classFilter = .removeAllClassesClassFilter,
+    keepContent = TRUE,
+    functionPrefix = "syn"
+)

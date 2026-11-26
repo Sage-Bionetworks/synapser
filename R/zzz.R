@@ -100,6 +100,17 @@
     generateFunctionalInterface = TRUE,
     functionNameMapping = .functionNameMappingSynapseclientModels()
   )
+  # Curator library functions (metadata task creation, schema generation,
+  # registration and binding, schema registry queries).
+  reticulate::py_run_string("import synapseclient.extensions.curator")
+  generateRWrappers(
+    pyPkg = "synapseclient",
+    container = "synapseclient.extensions.curator",
+    setGenericCallback = .setGenericCallback,
+    functionFilter = .curatorFunctionFilter,
+    classFilter = .removeAllClassesClassFilter,
+    functionPrefix = "syn"
+  )
   # Must come AFTER the synapseclient.models call above, which is what
   # populates .functionalMethodDispatch with the model-level workers.
   .defineOperationsFallbacks()

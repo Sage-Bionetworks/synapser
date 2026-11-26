@@ -9,7 +9,9 @@
 # the synapser package itself is installed.
 PYTHON_CLIENT_VERSION <- "4.15"
 
-# Declares the pinned synapseclient requirement and imports it. synapser only
+# Declares the pinned synapseclient requirement and imports it. The `curator`
+# extra supplies the dependencies (inflection, networkx, dataclasses-json,
+# rdflib) that synGenerateJsonschema()/synGenerateJsonld() import at call time. synapser only
 # supports the Python environment reticulate provisions with uv, so this forces
 # that environment, overriding any RETICULATE_PYTHON the user set, and never
 # installs into another one.
@@ -21,7 +23,7 @@ PYTHON_CLIENT_VERSION <- "4.15"
 .importSynapseclient <- function() {
   Sys.setenv(RETICULATE_PYTHON = "managed")
   reticulate::py_require(
-    paste("synapseclient[pandas]==", PYTHON_CLIENT_VERSION, sep = "")
+    paste("synapseclient[pandas,curator]==", PYTHON_CLIENT_VERSION, sep = "")
   )
   config <- reticulate::py_config()
   if (!isTRUE(config$ephemeral)) {
@@ -115,7 +117,13 @@ PYTHON_CLIENT_VERSION <- "4.15"
   JSONSchema = c("get"),
   Agent = c("get"),
   AgentSession = c("get"),
-  Column = c("get")
+  Column = c("get"),
+  # The get() factory only accepts entity instances of the classes it lists in
+  # synapseclient/operations/factory_operations.py, and RecordSet, CurationTask
+  # and Grid are not among them (store/delete already handle all three).
+  RecordSet = c("get"),
+  CurationTask = c("get"),
+  Grid = c("get")
 )
 
 
@@ -155,9 +163,14 @@ PYTHON_CLIENT_VERSION <- "4.15"
   # UserPreference is the constructible value type for UserProfile's
   # `preferences` field (Optional[list[UserPreference]])
   "UserPreference",
-  # "CurationTask",
-  # "RecordSet",
-  # "Grid",
+  # Curator models (metadata curation tasks, grids, and record sets)
+  "CurationTask",
+  # FileBasedMetadataTaskProperties/RecordBasedMetadataTaskProperties are the
+  # constructible value types for CurationTask's `task_properties` field
+  "FileBasedMetadataTaskProperties",
+  "RecordBasedMetadataTaskProperties",
+  "RecordSet",
+  "Grid",
   "Link",
   "Organization",
   "JSONSchema",
@@ -165,7 +178,8 @@ PYTHON_CLIENT_VERSION <- "4.15"
   "WikiHistorySnapshot",
   "WikiHeader",
   "WikiPage",
-  # "FormData",
+  "FormGroup",
+  "FormData",
   "StorageLocation",
   "StorageLocationType"
 )
@@ -198,6 +212,12 @@ PYTHON_CLIENT_VERSION <- "4.15"
     return(NULL)
   }
   x
+}
+
+# for synapseclient.extensions.curator: expose the synchronous library
+# functions only. The `_async` variants are dropped, like everywhere else.
+.curatorFunctionFilter <- function(x) {
+  if (endsWith(x$name, "_async")) NULL else x
 }
 
 # for synapseclient.operations

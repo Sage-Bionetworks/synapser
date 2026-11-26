@@ -456,8 +456,19 @@ defineFunctionalClassMethod <- function(
       }
 
       cls <- class(dots[[1]])[1]
-      key <- paste0(gn, "_", cls)
-      if (exists(key, envir = tbl, inherits = FALSE)) {
+      # Objects reached through a list, a tuple or a field (e.g. the
+      # CurationTask in synCreateRecordBasedMetadataTask(...)[[2]]) carry
+      # reticulate's dotted class tags (e.g.
+      # "synapseclient.models.curation.CurationTask") instead of the short
+      # name, so the module path is stripped from each tag and the first one
+      # with a worker is used -- the same rule .defineOperationsFallbacks()
+      # applies in R/zzz.R.
+      keys <- paste0(gn, "_", sub(".*\\.", "", class(dots[[1]])))
+      key <- Find(
+        function(k) exists(k, envir = tbl, inherits = FALSE),
+        keys
+      )
+      if (!is.null(key)) {
         # Classmethod/staticmethod workers take (...) -- dots[[1]] is only a
         # dispatch marker, not real data, so it's dropped. Instance-method
         # workers take (instance, ...) and need dots[[1]] as `instance`.

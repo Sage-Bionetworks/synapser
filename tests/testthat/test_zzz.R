@@ -38,8 +38,19 @@ test_that(".onLoad forces single-threaded mode in synapseclient", {
 })
 
 test_that("pandas is available", {
-  # .onLoad requires synapseclient[pandas], which brings in pandas.
+  # .onLoad requires synapseclient[pandas,curator], which brings in pandas.
   expect_error(reticulate::py_run_string("import pandas"), NA)
+})
+
+test_that("the curator extra's dependencies are available", {
+  # synGenerateJsonschema()/synGenerateJsonld() import these at call time.
+  for (module in c("inflection", "networkx", "dataclasses_json", "rdflib")) {
+    expect_error(
+      reticulate::py_run_string(sprintf("import %s", module)),
+      NA,
+      info = module
+    )
+  }
 })
 
 # Returns a copy of .onLoad whose package-side helpers are no-ops and whose
@@ -83,7 +94,7 @@ test_that(".onLoad requires the pinned synapseclient in the managed environment 
   expect_equal("py_require", calls[[1]])
   expect_equal("import synapseclient", calls[[2]])
   expect_equal(
-    paste0("synapseclient[pandas]==", PYTHON_CLIENT_VERSION),
+    paste0("synapseclient[pandas,curator]==", PYTHON_CLIENT_VERSION),
     required
   )
   expect_equal("managed", reticulatePython)
@@ -228,7 +239,7 @@ test_that(".assignEnumCallback assigns a named vector into .NAMESPACE", {
 # .defineRPackageFunctions
 # ---------------------------------------------------------------------------
 
-test_that(".defineRPackageFunctions wraps operations before models, then installs fallbacks", {
+test_that(".defineRPackageFunctions wraps operations before models, then curator, then installs fallbacks", {
   localNs <- new.env(parent = .zzzNs)
   calls <- list()
   assign(
@@ -249,8 +260,8 @@ test_that(".defineRPackageFunctions wraps operations before models, then install
 
   fn()
 
-  expect_length(calls, 4)
-  containers <- vapply(calls[1:3], function(x) x$container, character(1))
+  expect_length(calls, 5)
+  containers <- vapply(calls[1:4], function(x) x$container, character(1))
   # synapseclient.operations must be wrapped before synapseclient.models; the
   # fallback shim depends on that order (see the comment above
   # .defineOperationsFallbacks in R/zzz.R).
@@ -258,11 +269,19 @@ test_that(".defineRPackageFunctions wraps operations before models, then install
     c(
       "synapseclient.Synapse",
       "synapseclient.operations",
-      "synapseclient.models"
+      "synapseclient.models",
+      "synapseclient.extensions.curator"
     ),
     containers
   )
-  expect_equal("fallbacks", calls[[4]])
+  expect_equal("fallbacks", calls[[5]])
+
+  # The curator module contributes plain functions only.
+  curator <- calls[[4]]
+  expect_equal("syn", curator$functionPrefix)
+  expect_identical(.setGenericCallback, curator$setGenericCallback)
+  expect_identical(.curatorFunctionFilter, curator$functionFilter)
+  expect_identical(.removeAllClassesClassFilter, curator$classFilter)
 
   for (x in calls[1:3]) {
     expect_equal("syn", x$functionPrefix)
