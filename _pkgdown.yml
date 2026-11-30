@@ -195,6 +195,48 @@ reference:
   contents:
   - WikiHeader
   - has_keyword("WikiHeader")
+- title: CurationTask
+  desc: "Represents a [Curation Task](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/CurationTask.html) that guides contributors through entering metadata."
+  contents:
+  - CurationTask
+  - FileBasedMetadataTaskProperties
+  - RecordBasedMetadataTaskProperties
+  - SampleSheetGenerationExecutionProperties
+  - RecordSetGenerationExecutionProperties
+  - SampleSheetGenerationExecutionDetails
+  - RecordSetGenerationExecutionDetails
+  - has_keyword("CurationTask")
+- title: RecordSet
+  desc: "Represents a [RecordSet](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/RecordSet.html) entity that stores metadata as structured records."
+  contents:
+  - RecordSet
+  - has_keyword("RecordSet")
+- title: Grid
+  desc: "Represents a [Grid session](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/grid/GridSession.html) for editing curation metadata."
+  contents:
+  - Grid
+  - has_keyword("Grid")
+- title: FormGroup
+  desc: "Represents a [FormGroup](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/form/FormGroup.html)."
+  contents:
+  - FormGroup
+  - has_keyword("FormGroup")
+- title: FormData
+  desc: "Represents a [FormData](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/form/FormData.html) submission."
+  contents:
+  - FormData
+  - has_keyword("FormData")
+- title: Curator
+  desc: "Functions for setting up metadata curation workflows and generating, registering, and binding JSON Schemas from a data model."
+  contents:
+  - synCreateRecordBasedMetadataTask
+  - synCreateFileBasedMetadataTask
+  - synGetOrCreateCuratorGrid
+  - synQuerySchemaRegistry
+  - synGenerateJsonschema
+  - synGenerateJsonld
+  - synRegisterJsonschema
+  - synBindJsonschema
 - title: Download List
   desc: "Functions for working with the Synapse download list (cart)."
   contents:
@@ -240,6 +282,12 @@ articles:
   - upload_data_in_bulk
   - download_data_in_bulk
   - download_data_by_synid
+- title: Curator
+  contents:
+  - curator_metadata_curation
+  - curator_metadata_contribution
+  - curator_JSONschema
+  - curator_compute_tasks
 - title: Advanced
   contents:
   - domain_models_of_synapse
@@ -247,6 +295,7 @@ articles:
   - properties_vs_annotations
   - structuring_your_project
   - manifest_csv
+  - curator_data_model
   - troubleshooting
   - docker
 
@@ -306,6 +355,16 @@ navbar:
         href: articles/download_data_in_bulk.html
       - text: Downloading data by Synapse ID
         href: articles/download_data_by_synid.html
+      - text: -------
+      - text: Curator
+      - text: Setting up metadata curation
+        href: articles/curator_metadata_curation.html
+      - text: Entering and updating metadata
+        href: articles/curator_metadata_contribution.html
+      - text: Generating JSON Schemas from a data model
+        href: articles/curator_JSONschema.html
+      - text: Compute tasks
+        href: articles/curator_compute_tasks.html
     advanced:
       text: Advanced
       menu:
@@ -319,5 +378,7 @@ navbar:
         href: articles/structuring_your_project.html
       - text: Manifest CSV
         href: articles/manifest_csv.html
+      - text: Curator CSV Data Model
+        href: articles/curator_data_model.html
       - text: Docker
         href: articles/docker.html

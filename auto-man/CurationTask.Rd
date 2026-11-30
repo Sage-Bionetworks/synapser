@@ -97,6 +97,7 @@ After the Grid is created, updates the CurationTaskStatus to point its\cr
 active_session_id at the new session. If that update fails for any reason,\cr
 the newly created Grid is deleted on a best-effort basis and the original\cr
 exception is re-raised.
+\item \code{synDelete(instance, delete_source=FALSE, synapse_client=NULL)}: Deletes a CurationTask from Synapse.
 \item \code{synExecute(instance, timeout=120L, synapse_client=NULL)}: Run the automated computation for this CurationTask and wait for it to finish.\cr
 \cr
 The task must be in the NOT_STARTED state and its status must carry execution\cr

@@ -1,0 +1,594 @@
+---
+title: "How to Set Up Metadata Curation Workflows"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{How to Set Up Metadata Curation Workflows}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+This guide is for **curation administrators** — the person responsible for designing a curation workflow: choosing a JSON schema, deciding whether metadata is record-based or file-based, creating the `CurationTask`, and reviewing the validation results contributors submit.
+
+If you're a data contributor opening a task an administrator has already created, see [How to Enter and Update Metadata for a Curation Task](curator_metadata_contribution.html) instead.
+
+## What you'll accomplish
+
+By following this guide, you will:
+
+- Find and select the right JSON schema for your data type
+- Create a record-based or file-based metadata curation workflow
+- Configure curation tasks that guide contributors through metadata entry
+
+## Prerequisites
+
+- A Synapse account with project creation permissions
+- synapser installed (see [Installation](installation.html)). No extra install step is needed for the curator features: synapser installs `synapseclient[pandas,curator]` into its managed Python environment automatically.
+- An existing Synapse project and folder where you want to manage metadata
+- A JSON Schema registered in Synapse (many schemas are already available for Sage-affiliated projects, or you can register your own with [`synRegisterJsonschema()`](../reference/synRegisterJsonschema.html))
+  - If you are using the Curator CSV data model, you can create JSON schemas by following this [guide](curator_JSONschema.html)
+- (Optional) An existing Synapse team if you want multiple users to collaborate on the same Grid session. Pass the team's ID as `assignee_principal_id` when creating the curation task.
+
+## Step 1: Authenticate and import required functions
+
+All curator functions and models are exported by synapser, so loading the package and logging in is all that is needed.
+
+```{r eval=FALSE}
+library(synapser)
+synLogin()
+```
+
+## Step 2: Find the right schema for your data
+
+Before creating a curation task, identify which JSON schema matches your data type. Many schemas are already registered in Synapse for Sage-affiliated projects. The schema registry contains validated schemas organized by data coordination center (DCC) and data type.
+
+**If you need to register your own schema**, see the examples on the [`synRegisterJsonschema()`](../reference/synRegisterJsonschema.html) reference page to understand the registration process.
+
+```{r eval=FALSE}
+# Find the latest schema for your specific data type
+schema_uri <- synQuerySchemaRegistry(
+  dcc = "ad", # Your data coordination center, check out the `syn69735275` table if you do not know your code
+  datatype = "IndividualAnimalMetadataTemplate" # Your specific data type
+)
+
+cat("Latest schema URI:", schema_uri, "\n")
+```
+
+**When to use this approach:** You know your DCC and data type, you want the most current schema version, and it has already been registered into <https://www.synapse.org/Synapse:syn69735275/tables/>.
+
+**Alternative - browse available schemas:**
+
+```{r eval=FALSE}
+# Get all versions to see what's available
+all_schemas <- synQuerySchemaRegistry(
+  dcc = "ad",
+  datatype = "IndividualAnimalMetadataTemplate",
+  return_latest_only = FALSE
+)
+```
+
+## Step 3: Choose your metadata workflow type
+
+### Option A: Record-based metadata
+
+Use this when metadata is normalized in structured records to eliminate duplication and ensure consistency.
+
+`synCreateRecordBasedMetadataTask()` returns a list of two objects: the RecordSet and the CurationTask.
+
+**Note:** arguments that expect a list of strings (such as `upsert_keys` and `column_order`) must be passed as an R `list()`, e.g. `list("StudyKey")`. A length-1 character vector such as `c("StudyKey")` is converted to a single Python string rather than a list and will fail.
+
+```{r eval=FALSE}
+res <- synCreateRecordBasedMetadataTask(
+  folder_id = "syn987654321", # Folder where RecordSet Entity will be stored
+  record_set_name = "AnimalMetadata_Records",
+  record_set_description = "Centralized metadata for animal study data",
+  curation_task_name = "AnimalMetadata_Curation", # Must be unique within the project
+  upsert_keys = list("StudyKey"), # Fields that uniquely identify records
+  instructions = "Complete all required fields according to the schema. Use StudyKey to link records to your data files.",
+  schema_uri = schema_uri, # Schema found in Step 2
+  bind_schema_to_record_set = TRUE,
+  create_grid = FALSE,
+  assignee_principal_id = 123456L # Optional: Assign to a user or team
+)
+record_set <- res[[1]]
+curation_task <- res[[2]]
+
+cat("Created RecordSet:", record_set$id, "\n")
+cat("Created CurationTask:", curation_task$task_id, "\n")
+```
+
+**What this creates:**
+
+- A RecordSet where metadata is stored as structured records (like a spreadsheet)
+- A CurationTask that guides users through completing the metadata
+- Automatic schema binding for validation
+
+### Option B: File-based metadata (for unique per-file metadata)
+
+Use this when metadata describes individual data files and is stored as annotations directly on each file.
+
+The `view_type_mask` argument takes an integer bit mask of entity types to include in the view (`0x01L` is File, `0x20L` is Docker; combine them with `bitwOr()`).
+
+```{r eval=FALSE}
+res <- synCreateFileBasedMetadataTask(
+  folder_id = "syn987654321", # Folder containing your data files
+  curation_task_name = "FileMetadata_Curation", # Must be unique within the project
+  instructions = "Annotate each file with metadata according to the schema requirements.",
+  attach_wiki = FALSE, # Creates a wiki in the folder with the entity view (Defaults to FALSE)
+  entity_view_name = "Animal Study Files View",
+  schema_uri = schema_uri, # Schema found in Step 2
+  assignee_principal_id = 123456L, # Optional: Assign to a user or team
+  view_type_mask = 0x01L, # Optional: include additional entity types in the view (bitwOr(0x01L, 0x20L) for File | Docker). (Defaults to File)
+  return_entities = TRUE # Return EntityView and CurationTask objects (becomes the default in v5.0.0)
+)
+entity_view <- res[[1]]
+task <- res[[2]]
+
+cat("Created EntityView:", entity_view$id, "\n")
+cat("Created CurationTask:", task$task_id, "\n")
+```
+
+**What this creates:**
+
+- An EntityView that displays all files in the folder
+- A CurationTask for guided metadata entry
+- Automatic schema binding to the folder for validation
+- Optional wiki attached to the folder
+
+### Controlling the order of the columns
+
+Both [`synCreateRecordBasedMetadataTask()`](../reference/synCreateRecordBasedMetadataTask.html) and [`synCreateFileBasedMetadataTask()`](../reference/synCreateFileBasedMetadataTask.html) accept an optional `column_order` that controls the left-to-right order of the columns contributors see in the grid. JSON Schema property order is not reliably preserved by downstream applications, so pass the order explicitly here instead of relying on the schema.
+
+You only need to name the columns that need intentional placement. Every column you leave out stays visible and is appended after the ones you named, in its existing relative order. This keeps the configuration short as properties are added to the schema over time.
+
+A few columns are always pinned to the front and cannot be moved:
+
+- Record-based tasks pin the `upsert_keys`, because they identify each row.
+- File-based tasks pin `name` and `id`.
+
+Naming a pinned column in `column_order` has no effect — it stays in its pinned position and is not duplicated. A name that does not match any available column raises a `ValueError`.
+
+```{r eval=FALSE}
+res <- synCreateRecordBasedMetadataTask(
+  folder_id = "syn987654321",
+  record_set_name = "AnimalMetadata_Records",
+  record_set_description = "Centralized metadata for animal study data",
+  curation_task_name = "AnimalMetadata_Curation",
+  upsert_keys = list("StudyKey"),
+  column_order = list("diagnosis", "specimenType", "assay"),
+  instructions = "Complete all required fields according to the schema.",
+  schema_uri = schema_uri,
+  create_grid = FALSE
+)
+record_set <- res[[1]]
+curation_task <- res[[2]]
+
+# Resulting column order:
+# StudyKey, diagnosis, specimenType, assay, <remaining schema properties>
+```
+
+```{r eval=FALSE}
+res <- synCreateFileBasedMetadataTask(
+  folder_id = "syn987654321",
+  curation_task_name = "FileMetadata_Curation",
+  instructions = "Annotate each file with metadata according to the schema requirements.",
+  entity_view_name = "Animal Study Files View",
+  schema_uri = schema_uri,
+  column_order = list("patientId", "sampleId", "assay", "fileFormat"),
+  return_entities = TRUE
+)
+entity_view <- res[[1]]
+task <- res[[2]]
+
+# Resulting column order:
+# name, id, patientId, sampleId, assay, fileFormat, <remaining columns>
+```
+
+For file-based tasks the available columns include the Synapse managed columns such as `createdBy` and `modifiedOn` in addition to the JSON Schema properties, so you may place those wherever you like. They are no longer pinned to the front — only `name` and `id` are — which lets contributor-relevant metadata appear before system metadata.
+
+### Controlling who can access the grid session
+
+Both [`synCreateRecordBasedMetadataTask()`](../reference/synCreateRecordBasedMetadataTask.html) and [`synCreateFileBasedMetadataTask()`](../reference/synCreateFileBasedMetadataTask.html) accept an optional `authorization_mode` (passed as a string) that tells clients how to scope access when a grid session is created for the task:
+
+- `SESSION_OWNER` (the server default applied when the mode is omitted) limits access to the session owner and their team. Use it when curation should be restricted to a specific user or team.
+- `SOURCE_BENEFACTOR` extends access to anyone with `EDIT` rights on the source entity. Use it when curation should be open to all editors of the source.
+
+```{r eval=FALSE}
+res <- synCreateFileBasedMetadataTask(
+  folder_id = "syn987654321",
+  curation_task_name = "FileMetadata_Curation",
+  instructions = "Annotate each file with metadata according to the schema requirements.",
+  entity_view_name = "Animal Study Files View",
+  schema_uri = schema_uri,
+  authorization_mode = "SOURCE_BENEFACTOR"
+)
+entity_view_id <- res[[1]]
+task_id <- res[[2]]
+```
+
+When [`synCreateGridSession()`](../reference/CurationTask_CreateGridSession.html) is later called on the task, it forwards this mode to the new grid session and the server uses it to determine access: `SESSION_OWNER` limits access to the session owner (the caller, or an explicit `owner_principal_id`) and their team, while `SOURCE_BENEFACTOR` lets the session inherit access from the source entity's benefactor.
+
+> **Warning: Changing the mode invalidates the active session**
+>
+> Updating `authorization_mode` on an existing task causes the server to automatically clear `activeSessionId` on the task status. The previously active grid session is no longer linked to the task, so you must create a new grid session before curation can continue.
+
+## Complete example script
+
+Here's the full script that demonstrates both workflow types:
+
+```{r eval=FALSE}
+library(synapser)
+
+# Step 1: Authenticate
+synLogin()
+
+# Step 2: Find schema
+schema_uri <- synQuerySchemaRegistry(
+  dcc = "ad",
+  datatype = "IndividualAnimalMetadataTemplate"
+)
+cat("Using schema:", schema_uri, "\n")
+
+# Step 3A: Create record-based workflow
+res <- synCreateRecordBasedMetadataTask(
+  folder_id = "syn987654321",
+  record_set_name = "AnimalMetadata_Records",
+  record_set_description = "Centralized animal study metadata",
+  curation_task_name = "AnimalMetadata_Curation",
+  upsert_keys = list("StudyKey"),
+  instructions = "Complete metadata for all study animals using StudyKey to link records to data files.",
+  schema_uri = schema_uri,
+  bind_schema_to_record_set = TRUE,
+  create_grid = FALSE,
+  assignee_principal_id = 123456L # Optional: Assign to a user or team
+)
+record_set <- res[[1]]
+curation_task <- res[[2]]
+
+cat("Record-based workflow created:\n")
+cat("  RecordSet:", record_set$id, "\n")
+cat("  CurationTask:", curation_task$task_id, "\n")
+
+# Step 3B: Create file-based workflow
+res <- synCreateFileBasedMetadataTask(
+  folder_id = "syn987654321",
+  curation_task_name = "FileMetadata_Curation",
+  instructions = "Annotate each file with complete metadata according to schema.",
+  attach_wiki = TRUE,
+  entity_view_name = "Animal Study Files View",
+  schema_uri = schema_uri,
+  assignee_principal_id = 123456L, # Optional: Assign to a user or team
+  view_type_mask = 0x01L, # Optional: include additional entity types in the view (bitwOr(0x01L, 0x20L) for File | Docker). (Defaults to File)
+  return_entities = TRUE # Return EntityView and CurationTask objects (becomes the default in v5.0.0)
+)
+entity_view <- res[[1]]
+task <- res[[2]]
+
+cat("File-based workflow created:\n")
+cat("  EntityView:", entity_view$id, "\n")
+cat("  CurationTask:", task$task_id, "\n")
+```
+
+## Step 4: Work with metadata and validate (Record-based workflow)
+
+After creating a record-based metadata task, collaborators can enter metadata through the Grid interface. Once metadata entry is complete, you'll want to validate the data against your schema and identify any issues.
+
+### The metadata curation workflow
+
+1. **Data Entry**: Collaborators use the Grid interface (via the curation task link in the Synapse web UI) to enter metadata
+2. **Grid Export**: Export the Grid session back to the RecordSet to save changes (this can be done via the web UI or programmatically)
+3. **Validation**: Retrieve detailed validation results to identify schema violations
+4. **Correction**: Fix any validation errors and repeat as needed
+
+### Creating and exporting a Grid session
+
+Validation results are only generated when a Grid session is exported back to the RecordSet. This triggers Synapse to validate each row against the bound schema. You have two options:
+
+**Option A: Via the Synapse web UI (most common)**
+
+Users can access the curation task through the Synapse web interface, enter/edit data in the Grid, and click the export button. This automatically generates validation results.
+
+**Option B: Programmatically create and export a Grid session**
+
+```{r eval=FALSE}
+library(synapser)
+synLogin()
+
+# Get your RecordSet (must have a schema bound)
+record_set <- RecordSet(id = "syn987654321") |> synGet()
+
+# Create a Grid session from the RecordSet
+grid <- Grid(record_set_id = record_set$id) |> synCreate()
+
+# At this point, users can interact with the Grid (either programmatically or via web UI)
+# When ready to save changes and generate validation results, export back to RecordSet
+grid |> synExportToRecordSet()
+
+# Clean up the Grid session
+grid |> synDelete()
+
+# Re-fetch the RecordSet to get the updated validation_file_handle_id
+record_set <- RecordSet(id = record_set$id) |> synGet()
+```
+
+**Important**: The `validation_file_handle_id` attribute is only populated after a Grid export operation. Until then, `synGetDetailedValidationResults()` will return `NULL`.
+
+### Getting detailed validation results
+
+After exporting from a Grid session with a bound schema, Synapse automatically validates each row against the schema and generates a detailed validation report. Here's how to retrieve and analyze those results:
+
+```{r eval=FALSE}
+library(synapser)
+synLogin()
+
+# After Grid export (either via web UI or programmatically)
+# retrieve the updated RecordSet
+record_set <- RecordSet(id = "syn987654321") |> synGet()
+
+# Get detailed validation results as a data frame
+validation_results <- record_set |> synGetDetailedValidationResults()
+
+if (!is.null(validation_results)) {
+  cat("Total rows validated:", nrow(validation_results), "\n")
+
+  # Filter for valid and invalid rows
+  valid_rows <- validation_results[validation_results$is_valid %in% TRUE, ]
+  invalid_rows <- validation_results[validation_results$is_valid %in% FALSE, ]
+
+  cat("Valid rows:", nrow(valid_rows), "\n")
+  cat("Invalid rows:", nrow(invalid_rows), "\n")
+
+  # Display details of any validation errors
+  if (nrow(invalid_rows) > 0) {
+    cat("\nRows with validation errors:\n")
+    for (i in seq_len(nrow(invalid_rows))) {
+      row <- invalid_rows[i, ]
+      cat(sprintf("\nRow %s:\n", row$row_index))
+      cat(sprintf("  Error: %s\n", row$validation_error_message))
+      cat(sprintf("  ValidationError: %s\n", row$all_validation_messages))
+    }
+  }
+} else {
+  cat("No validation results available. The Grid session must be exported to generate validation results.\n")
+}
+```
+
+### Example: Complete validation workflow for animal study metadata
+
+This example demonstrates the full workflow from creating a curation task through validating the submitted metadata:
+
+```{r eval=FALSE}
+library(synapser)
+synLogin()
+
+# Step 1: Find the schema
+schema_uri <- synQuerySchemaRegistry(
+  dcc = "ad",
+  datatype = "IndividualAnimalMetadataTemplate"
+)
+
+# Step 1.5: Create initial test data with validation examples
+# Row 1: VALID - all required fields present and valid
+# Row 2: INVALID - missing required field 'genotype'
+# Row 3: INVALID - invalid enum value for 'sex' ("other" not in enum)
+test_data <- data.frame(
+  individualID = c("ANIMAL001", "ANIMAL002", "ANIMAL003"),
+  species = c("Mouse", "Mouse", "Mouse"),
+  sex = c("female", "male", "other"), # Row 3: invalid enum
+  genotype = c("5XFAD", NA, "APOE4KI"), # Row 2: missing required field
+  genotypeBackground = c("C57BL/6J", "C57BL/6J", "C57BL/6J"),
+  modelSystemName = c("5XFAD", "5XFAD", "APOE4KI"),
+  dateBirth = c("2024-01-15", "2024-02-20", "2024-03-10"),
+  individualIdSource = c("JAX", "JAX", "JAX")
+)
+
+# Create a temporary CSV file with the test data
+temp_csv <- tempfile(fileext = ".csv")
+write.csv(test_data, temp_csv, row.names = FALSE, na = "")
+
+# Step 2: Create the curation task (this creates an empty template RecordSet)
+res <- synCreateRecordBasedMetadataTask(
+  folder_id = "syn987654321",
+  record_set_name = "AnimalMetadata_Records",
+  record_set_description = "Animal study metadata with validation",
+  curation_task_name = "AnimalMetadata_Validation_Example",
+  upsert_keys = list("individualID"),
+  instructions = "Enter metadata for each animal. All required fields must be completed.",
+  schema_uri = schema_uri,
+  bind_schema_to_record_set = TRUE,
+  create_grid = FALSE
+)
+record_set <- res[[1]]
+curation_task <- res[[2]]
+
+Sys.sleep(10)
+
+cat("Curation task created with ID:", curation_task$task_id, "\n")
+cat("RecordSet created with ID:", record_set$id, "\n")
+
+# Step 2.5: Upload the test data to the RecordSet
+record_set <- RecordSet(id = record_set$id) |> synGet()
+cat("\nUploading test data to RecordSet...\n")
+record_set$path <- temp_csv
+record_set <- record_set |> synStore()
+cat("Test data uploaded to RecordSet", record_set$id, "\n")
+
+# Step 3: Collaborators enter data via the web UI, OR you can create/export a Grid programmatically
+# For demonstration, here's the programmatic approach:
+cat("\nCreating Grid session for data entry...\n")
+grid <- Grid(record_set_id = record_set$id) |> synCreate()
+cat("Grid session created. Users can now enter data.\n")
+
+# After data entry is complete (either via web UI or programmatically),
+# export the Grid to generate validation results
+cat("\nExporting Grid to RecordSet to generate validation results...\n")
+grid |> synExportToRecordSet()
+
+# Clean up the Grid session
+grid |> synDelete()
+cat("Grid session exported and deleted.\n")
+
+# Step 4: Refresh the RecordSet to get the latest validation results
+cat("\nRefreshing RecordSet to retrieve validation results...\n")
+record_set <- RecordSet(id = record_set$id) |> synGet()
+
+# Step 5: Analyze validation results
+validation_df <- record_set |> synGetDetailedValidationResults()
+
+if (!is.null(validation_df)) {
+  # Summary statistics
+  total_rows <- nrow(validation_df)
+  valid_count <- sum(validation_df$is_valid %in% TRUE)
+  invalid_count <- sum(validation_df$is_valid %in% FALSE)
+
+  cat("\n=== Validation Summary ===\n")
+  cat(sprintf("Total records: %d\n", total_rows))
+  cat(sprintf("Valid records: %d (%d/%d)\n", valid_count, valid_count, total_rows))
+  cat(sprintf("Invalid records: %d (%d/%d)\n", invalid_count, invalid_count, total_rows))
+
+  # Group errors by type for better understanding
+  if (invalid_count > 0) {
+    invalid_rows <- validation_df[validation_df$is_valid %in% FALSE, ]
+
+    # Export detailed error report for review
+    error_report <- invalid_rows[, c("row_index", "validation_error_message", "all_validation_messages")]
+    error_report_path <- "validation_errors_report.csv"
+    write.csv(error_report, error_report_path, row.names = FALSE)
+    cat("\nDetailed error report saved to:", error_report_path, "\n")
+
+    # Show first few errors as examples
+    cat("\n=== Sample Validation Errors ===\n")
+    sample_errors <- head(error_report, 3)
+    for (i in seq_len(nrow(sample_errors))) {
+      row <- sample_errors[i, ]
+      cat(sprintf("\nRow %s:\n", row$row_index))
+      cat(sprintf("  Error: %s\n", row$validation_error_message))
+      cat(sprintf("  ValidationError: %s\n", row$all_validation_messages))
+    }
+  }
+}
+
+# Clean up temporary file
+if (file.exists(temp_csv)) {
+  unlink(temp_csv)
+}
+
+# Clean up CurationTask and RecordSet
+curation_task |> synDelete(delete_source = TRUE)
+```
+
+In this example you would expect to get results like:
+
+```
+=== Sample Validation Errors ===
+
+Row 0:
+  Error: expected type: String, found: Long
+  ValidationError: ["#/dateBirth: expected type: String, found: Long"]
+
+Row 1:
+  Error: 2 schema violations found
+  ValidationError: ["#/genotype: expected type: String, found: Null","#/dateBirth: expected type: String, found: Long"]
+
+Row 2:
+  Error: 2 schema violations found
+  ValidationError: ["#/dateBirth: expected type: String, found: Long","#/sex: other is not a valid enum value"]
+```
+
+**Key points about validation results:**
+
+- **Automatic generation**: Validation results are created automatically when you export data from a Grid session with a bound schema
+- **Row-level detail**: Each row in your RecordSet gets its own validation status and error messages
+- **Multiple violations**: The `all_validation_messages` column contains all schema violations for a row, not just the first one
+- **Iterative correction**: Use the validation results to identify issues, make corrections in the Grid, export again, and re-validate
+
+### When validation results are available
+
+Validation results are only available after:
+
+1. A JSON schema has been bound to the RecordSet (set `bind_schema_to_record_set = TRUE` when creating the task)
+2. Data has been entered through a Grid session
+3. **The Grid session has been exported back to the RecordSet** - This is the critical step that triggers validation and populates the `validation_file_handle_id` attribute
+
+The export can happen in two ways:
+
+- **Via the Synapse web UI**: Users click the export/save button in the Grid interface
+- **Programmatically**: Call `grid |> synExportToRecordSet()` after creating a Grid session
+
+If `synGetDetailedValidationResults()` returns `NULL`, the most common reason is that the Grid session hasn't been exported yet. Check that `record_set$validation_file_handle_id` is not `NULL` after exporting.
+
+## Additional utilities
+
+### Validate schema binding on folders
+
+Use this script to verify the schema on a folder against the items contained within that folder:
+
+```{r eval=FALSE}
+library(synapser)
+
+# The Synapse ID of the entity you want to bind the JSON Schema to. This should be the ID of a Folder where you want to enforce the schema.
+FOLDER_ID <- ""
+
+synLogin()
+
+folder <- Folder(id = FOLDER_ID) |> synGet()
+schema_validation <- folder |> synValidateSchema()
+
+cat("Schema validation result for folder", FOLDER_ID, ":\n")
+print(schema_validation)
+```
+
+### List existing curation tasks
+
+Use this script to see all curation tasks in a project:
+
+```{r eval=FALSE}
+library(synapser)
+
+PROJECT_ID <- "" # The Synapse ID of the project to list tasks from
+
+synLogin()
+
+for (curation_task in as.list(synList(CurationTask, project_id = PROJECT_ID))) {
+  print(curation_task)
+}
+```
+
+### Update the state of a curation task
+
+Use this script to change a task's lifecycle state. Valid states are
+NOT_STARTED, IN_PROGRESS, COMPLETED, and CANCELED.
+
+```{r eval=FALSE}
+library(synapser)
+
+TASK_ID <- 123456L # The numeric ID of the CurationTask to update
+
+synLogin()
+
+status <- CurationTask(task_id = TASK_ID) |>
+  synSetTaskState(state = "COMPLETED")
+
+cat(sprintf("Task %d state is now: %s\n", TASK_ID, status$state))
+```
+
+## References
+
+### API Documentation
+
+- [`synQuerySchemaRegistry`](../reference/synQuerySchemaRegistry.html) - Search for schemas in the registry
+- [`synCreateRecordBasedMetadataTask`](../reference/synCreateRecordBasedMetadataTask.html) - Create RecordSet-based curation workflows
+- [`synCreateFileBasedMetadataTask`](../reference/synCreateFileBasedMetadataTask.html) - Create EntityView-based curation workflows
+- [`synGetDetailedValidationResults`](../reference/RecordSet_GetDetailedValidationResults.html) - Get detailed validation results for RecordSet data
+- [`synCreate`](../reference/Grid_Create.html) - Create a Grid session from a RecordSet or EntityView
+- [`synExportToRecordSet`](../reference/Grid_ExportToRecordSet.html) - Export Grid data back to RecordSet and generate validation results
+- [`synBindSchema`](../reference/Folder_BindSchema.html) - Bind schemas to folders
+- [`synValidateSchema`](../reference/Folder_ValidateSchema.html) - Validate folder schema compliance
+- [`synList`](../reference/CurationTask_List.html) - List curation tasks in a project
+- [`synSetTaskState`](../reference/CurationTask_SetTaskState.html) - Update the lifecycle state of a curation task
+
+### Related Documentation
+
+- [How to Enter and Update Metadata for a Curation Task](curator_metadata_contribution.html) - The contributor-facing companion to this guide
+- [`synRegisterJsonschema`](../reference/synRegisterJsonschema.html) - Learn how to register schemas
+- [Schema Registry](https://synapse.org/Synapse:syn69735275/tables/) - Browse available schemas

@@ -1,0 +1,428 @@
+---
+title: "How to Run Compute Tasks"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{How to Run Compute Tasks}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+This guide is for **curation administrators** who want Synapse to produce
+metadata automatically instead of asking a contributor to type it into a Grid.
+A *compute task* is a `CurationTask` whose properties describe a computation,
+and which you run with
+[`synExecute`](../reference/CurationTask_Execute.html).
+
+If you're setting up a task for a person to fill in by hand, see
+[How to Set Up Metadata Curation Workflows](curator_metadata_curation.html)
+instead. The two kinds of task live side by side in the same project — a
+compute task usually *writes into* the RecordSet of a record-based task created
+by that guide.
+
+## What you'll accomplish
+
+By following this guide, you will:
+
+- Choose between the two kinds of compute task Synapse supports
+- Create a compute task and point it at a destination RecordSet
+- Run the computation and wait for it to finish
+- Read the execution details, including the error message when a run fails
+
+## Prerequisites
+
+- A Synapse account, and either assignment to the task or `UPDATE` access on
+  the task's project
+- R environment with synapser installed (see the
+  [Installation](installation.html) vignette)
+- A **destination task**: an existing record-based `CurationTask` whose
+  RecordSet will receive the output. Create one with
+  [`synCreateRecordBasedMetadataTask`](../reference/synCreateRecordBasedMetadataTask.html)
+  as described in
+  [How to Set Up Metadata Curation Workflows](curator_metadata_curation.html).
+  The JSON Schema bound to that RecordSet defines the shape of the output
+- Depending on the kind of compute task, either a file-based `CurationTask` to
+  read annotations from, or a folder of source files to transform
+
+## Step 1: Authenticate and import
+
+```{r eval=FALSE}
+library(synapser)
+
+synLogin()
+```
+
+## Step 2: Choose the kind of compute task
+
+### Option A: Sample sheet generation
+
+Use this when the metadata you need already exists as annotations on files, and
+you want it reshaped into a sample sheet. Synapse reads the FileView of an
+existing **file-based** curation task and writes a sample sheet into the
+destination RecordSet.
+
+```{r eval=FALSE}
+task <- CurationTask(
+  project_id = "syn9876543",
+  data_type = "animal_sample_sheet", # Must be unique within the project
+  instructions = "Generate the sample sheet from the annotated sequencing files.",
+  task_properties = SampleSheetGenerationExecutionProperties(
+    input_task_id = 123L, # A file-based CurationTask; its FileView is the source
+    destination_task_id = 456L # A record-based CurationTask; its RecordSet is the target
+  )
+) |> synStore()
+
+print(sprintf("Created compute task: %s", task$task_id))
+```
+
+`input_task_id` must refer to a task with `FileBasedMetadataTaskProperties` —
+the annotations shown in its FileView are the source data. The JSON Schema bound
+to the destination task's RecordSet establishes the target sample sheet format.
+
+### Option B: Record set generation
+
+Use this when the metadata is locked up in documents rather than annotations.
+Synapse reads the files in a folder, follows your free-text instructions to
+transform them into a CSV, and writes that CSV to the destination RecordSet.
+
+```{r eval=FALSE}
+task <- CurationTask(
+  project_id = "syn9876543",
+  data_type = "clinical_records_from_pdfs", # Must be unique within the project
+  instructions = "Extract the clinical measurements from the uploaded study reports.",
+  task_properties = RecordSetGenerationExecutionProperties(
+    folder_id = "syn987654321", # Folder holding the source files
+    instructions = paste0(
+      "Each PDF is one subject visit. Produce one row per visit with the ",
+      "subject identifier, visit date, and every measurement recorded in the ",
+      "summary table."
+    ),
+    destination_task_id = 456L # A record-based CurationTask; its RecordSet is the target
+  )
+) |> synStore()
+
+print(sprintf("Created compute task: %s", task$task_id))
+```
+
+**Limits on the source folder:** The transformation reads the **direct
+children** of `folder_id` only — files in subfolders are ignored. There is a
+maximum of 20 files, each under 100 MB, and each must be a PDF, CSV, TXT, or
+JSON file.
+
+The `instructions` on the properties describe the transformation to perform and
+are what the computation acts on. The `instructions` on the task itself are the
+human-facing description shown in the Synapse web UI, the same as for any other
+curation task.
+
+## Step 3: Mark the task as executable
+
+A newly created task has no execution details, and Synapse refuses to dispatch a
+task that has none:
+
+```
+400 Client Error: Task does not have ExecutableTaskExecutionDetails. Cannot dispatch for execution.
+```
+
+Attach the execution details that match the task's properties with
+[`synSetExecutionDetails`](../reference/CurationTask_SetExecutionDetails.html) —
+`SampleSheetGenerationExecutionDetails` for Option A,
+`RecordSetGenerationExecutionDetails` for Option B. Create them empty; Synapse
+fills in `async_job_id`, `started_by`, and `started_on` as the job runs, and the
+error fields if it fails.
+
+```{r eval=FALSE}
+task |> synSetExecutionDetails(
+  execution_details = RecordSetGenerationExecutionDetails()
+)
+```
+
+This is a one-time step per task. It does not change the task's state, which
+must still be `NOT_STARTED` when you run it.
+
+## Step 4: Run the computation
+
+[`synExecute`](../reference/CurationTask_Execute.html) starts the job and blocks
+until it finishes, then returns the task's execution details.
+
+```{r eval=FALSE}
+details <- task |> synExecute()
+
+print(sprintf("Started by: %s", details$started_by))
+print(sprintf("Started on: %s", details$started_on))
+```
+
+The task must be in the `NOT_STARTED` state. A task that is already running, or
+one whose properties describe manual metadata entry, cannot be executed.
+
+Generation can take a while. `synExecute` waits up to `timeout` seconds for the
+job to complete *or report progress*, so a long-running job that keeps reporting
+progress will not trip the timeout. Raise it for large inputs:
+
+```{r eval=FALSE}
+details <- task |> synExecute(timeout = 600L)
+```
+
+### Running asynchronously
+
+synapser exposes only the synchronous form of each method, so each call to
+`synExecute` blocks until its job finishes. To run several computations, call
+it for each task in turn; the jobs themselves run server-side in Synapse:
+
+```{r eval=FALSE}
+library(synapser)
+
+synLogin()
+
+results <- lapply(c(111L, 222L), function(task_id) {
+  CurationTask(task_id = task_id) |> synExecute(timeout = 600L)
+})
+for (details in results) {
+  print(details$started_on)
+}
+```
+
+## Step 5: Check the outcome
+
+The returned execution details record how the run went. The same details are
+attached to the task's status, so a run that finished earlier — or one whose
+client was interrupted mid-wait — can be inspected at any time.
+
+**Warning — a failed run may not raise an error:** When the computation itself
+fails, the error is recorded on the task's execution details and the task stays
+in `NOT_STARTED`, but the failure is not always reported back through the async
+job. `synExecute` can keep polling well past its `timeout`, since the timeout
+only fires when a job stops reporting progress. If a run appears to hang,
+interrupt it and read `execution_details$error_message` — the job runs
+server-side and is unaffected by the client stopping.
+
+synapser reports Python exceptions as ordinary R errors, so a timeout is told
+apart from other failures by its message:
+
+```{r eval=FALSE}
+library(synapser)
+
+synLogin()
+
+task <- CurationTask(task_id = 789L)
+
+tryCatch(
+  {
+    details <- task |> synExecute(timeout = 600L)
+    print("Execution finished.")
+  },
+  error = function(error) {
+    if (grepl("Timeout waiting for results", conditionMessage(error))) {
+      print("Still running; check the task status later.")
+    } else {
+      print(sprintf("Execution failed: %s", conditionMessage(error)))
+    }
+  }
+)
+
+# The status carries the same execution details, so you can check a run at any time
+status <- task |> synGetStatus()
+print(sprintf("State: %s", status$state))
+
+if (!is.null(status$execution_details) &&
+  !is.null(status$execution_details$error_message)) {
+  print(sprintf("Error: %s", status$execution_details$error_message))
+  print(sprintf("Details: %s", status$execution_details$error_details))
+}
+```
+
+A successful run writes its output as a **new version** of the destination
+task's RecordSet, leaving the previous version intact, and the compute task
+moves to `IN_REVIEW` — the results are waiting for a human to look at them.
+
+The output lands in the *destination* task's RecordSet, not in anything owned by
+the compute task, so read the RecordSet's synId off that task rather than
+hardcoding it:
+
+```{r eval=FALSE}
+destination_task <- CurationTask(task_id = 456L) |> synGet()
+record_set <- RecordSet(id = destination_task$task_properties$record_set_id) |> synGet()
+print(sprintf("Now at version %s", record_set$version_number))
+```
+
+Generating a version does not validate it: `validation_file_handle_id` stays
+empty until a Grid session is exported back to the RecordSet. To check the
+generated records against the bound schema, open a Grid on the RecordSet and
+export it, then read the results as described in
+[Getting detailed validation results](curator_metadata_curation.html#getting-detailed-validation-results).
+
+Once you're satisfied with the output, close the task out:
+
+```{r eval=FALSE}
+CurationTask(task_id = 789L) |> synSetTaskState(state = "COMPLETED")
+```
+
+## Complete example scripts
+
+### Record set generation
+
+This script creates a record set generation task, runs it, and reports the
+outcome:
+
+```{r eval=FALSE}
+library(synapser)
+
+PROJECT_ID <- "syn9876543" # The project both tasks belong to
+SOURCE_FOLDER_ID <- "syn987654321" # Folder of PDFs to transform
+DESTINATION_TASK_ID <- 456L # A record-based CurationTask
+
+synLogin()
+
+# Step 1: Create the compute task
+task <- CurationTask(
+  project_id = PROJECT_ID,
+  data_type = "clinical_records_from_pdfs",
+  instructions = "Extract the clinical measurements from the uploaded study reports.",
+  task_properties = RecordSetGenerationExecutionProperties(
+    folder_id = SOURCE_FOLDER_ID,
+    instructions = paste0(
+      "Each PDF is one subject visit. Produce one row per visit with the ",
+      "subject identifier, visit date, and every measurement recorded in the ",
+      "summary table."
+    ),
+    destination_task_id = DESTINATION_TASK_ID
+  )
+) |> synStore()
+
+print(sprintf("Created compute task %s", task$task_id))
+
+# Step 2: Mark the task as executable. Synapse refuses to dispatch a task that
+# has no ExecutableTaskExecutionDetails, and a new task has none.
+task |> synSetExecutionDetails(execution_details = RecordSetGenerationExecutionDetails())
+
+# Step 3: Run it, allowing 10 minutes
+tryCatch(
+  {
+    details <- task |> synExecute(timeout = 600L)
+    print(sprintf(
+      "Execution started on %s by %s", details$started_on, details$started_by
+    ))
+  },
+  error = function(error) {
+    print(sprintf("Execution failed: %s", conditionMessage(error)))
+  }
+)
+
+# Step 4: Report the outcome
+status <- task |> synGetStatus()
+print(sprintf("Task state: %s", status$state))
+
+if (identical(status$state, "IN_REVIEW")) {
+  print("Results are ready for review in the destination RecordSet.")
+} else if (!is.null(status$execution_details) &&
+  !is.null(status$execution_details$error_message)) {
+  print(sprintf("Error: %s", status$execution_details$error_message))
+}
+```
+
+### Sample sheet generation
+
+The same four steps, reading from a file-based task instead of a folder. Note
+that there are no transformation instructions to write: the schema bound to the
+destination RecordSet is what determines the sample sheet format.
+
+```{r eval=FALSE}
+library(synapser)
+
+PROJECT_ID <- "syn9876543" # The project the tasks belong to
+INPUT_TASK_ID <- 123L # A file-based CurationTask; its FileView is the source
+DESTINATION_TASK_ID <- 456L # A record-based CurationTask; its RecordSet is the target
+
+synLogin()
+
+# Step 1: Create the compute task
+task <- CurationTask(
+  project_id = PROJECT_ID,
+  data_type = "patient_sample_sheet",
+  instructions = "Generate the sample sheet from the annotated sequencing files.",
+  task_properties = SampleSheetGenerationExecutionProperties(
+    input_task_id = INPUT_TASK_ID,
+    destination_task_id = DESTINATION_TASK_ID
+  )
+) |> synStore()
+
+print(sprintf("Created compute task %s", task$task_id))
+
+# Step 2: Mark the task as executable. Synapse refuses to dispatch a task that
+# has no ExecutableTaskExecutionDetails, and a new task has none.
+task |> synSetExecutionDetails(execution_details = SampleSheetGenerationExecutionDetails())
+
+# Step 3: Run it, allowing 10 minutes
+tryCatch(
+  {
+    details <- task |> synExecute(timeout = 600L)
+    print(sprintf(
+      "Execution started on %s by %s", details$started_on, details$started_by
+    ))
+  },
+  error = function(error) {
+    print(sprintf("Execution failed: %s", conditionMessage(error)))
+  }
+)
+
+# Step 4: Report the outcome
+status <- task |> synGetStatus()
+print(sprintf("Task state: %s", status$state))
+
+if (identical(status$state, "IN_REVIEW")) {
+  print("Results are ready for review in the destination RecordSet.")
+} else if (!is.null(status$execution_details) &&
+  !is.null(status$execution_details$error_message)) {
+  print(sprintf("Error: %s", status$execution_details$error_message))
+}
+```
+
+The files behind `INPUT_TASK_ID` must already carry the annotations the sample
+sheet is built from — the computation reads them through that task's FileView,
+not from the file contents.
+
+## Task states for compute tasks
+
+Compute tasks move through the same lifecycle as any other curation task, using
+two states that manual tasks rarely see:
+
+| State | Meaning |
+|---|---|
+| `NOT_STARTED` | The task has been created but not run. This is the only state `synExecute` accepts. A run that fails leaves the task here, with the reason on its execution details, so it can simply be run again. |
+| `EXECUTING` | An automated execution is currently running. |
+| `IN_REVIEW` | The execution completed successfully and the results are pending human review. |
+| `COMPLETED` | The task has been completed and verified. |
+| `CANCELED` | The task has been canceled and is no longer needed. |
+
+## References
+
+### API Documentation
+
+- [`synExecute`](../reference/CurationTask_Execute.html) - Run a compute task
+  and wait for the result
+- [`synStore`](../reference/synStore.html) - Create or update a curation task
+- [`synGetStatus`](../reference/CurationTask_GetStatus.html) - Read a task's
+  state and execution details
+- [`synSetTaskState`](../reference/CurationTask_SetTaskState.html) - Update the
+  lifecycle state of a curation task
+- [`synSetExecutionDetails`](../reference/CurationTask_SetExecutionDetails.html) -
+  Attach execution details to a compute task
+- [`CurationTask`](../reference/CurationTask.html) - The curation task model
+- [`RecordSet`](../reference/RecordSet.html) - The RecordSet that receives the
+  output
+- [SampleSheetGenerationExecutionProperties](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/execution/SampleSheetGenerationExecutionProperties.html) -
+  Properties for a sample sheet generation task
+- [RecordSetGenerationExecutionProperties](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/execution/RecordSetGenerationExecutionProperties.html) -
+  Properties for a record set generation task
+- [SampleSheetGenerationExecutionDetails](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/execution/SampleSheetGenerationExecutionDetails.html) -
+  Execution details for a sample sheet generation run
+- [RecordSetGenerationExecutionDetails](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/execution/RecordSetGenerationExecutionDetails.html) -
+  Execution details for a record set generation run
+
+### Related Documentation
+
+- [How to Set Up Metadata Curation Workflows](curator_metadata_curation.html) -
+  Create the record-based task that receives the output
+- [How to Enter and Update Metadata for a Curation Task](curator_metadata_contribution.html) -
+  The contributor-facing guide for manual tasks
+- [JSON Schema Operations](curator_JSONschema.html) - Learn how to
+  register the schemas that define the output format

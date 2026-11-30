@@ -145,8 +145,12 @@
 #             activity_id, parent_version_number -- Activity$get is a
 #             classmethod that fetches by activity ID or by parent entity
 #             (parent_id is already a factory formal).
+#             include_activity -- RecordSet$get can also fetch the
+#             RecordSet's provenance.
 #   synDelete parent                      -- Activity$delete disassociates from
 #             the parent entity and then deletes it.
+#             delete_source                -- CurationTask$delete can also delete
+#             the task's EntityView or RecordSet.
 #
 # synStore needs nothing added: Activity$store wants `parent`, which the store
 # factory already has. Re-run that derivation whenever
@@ -161,10 +165,11 @@
       offset = 0L,
       limit = 20L,
       activity_id = NULL,
-      parent_version_number = NULL
+      parent_version_number = NULL,
+      include_activity = FALSE
     ),
     synStore = NULL,
-    synDelete = alist(parent = NULL)
+    synDelete = alist(parent = NULL, delete_source = FALSE)
   )
 
   for (generic in c("synGet", "synStore", "synDelete")) {

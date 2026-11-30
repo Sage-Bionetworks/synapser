@@ -364,7 +364,7 @@ test_that(".defineOperationsFallbacks adds the extra formals each generic needs"
     names(formals(get("synStore", envir = fx$ns)))
   )
   expect_equal(
-    c("entity", "version_only", "...", "parent"),
+    c("entity", "version_only", "...", "parent", "delete_source"),
     names(formals(get("synDelete", envir = fx$ns)))
   )
 })
@@ -588,11 +588,12 @@ test_that("installed synGet/synStore/synDelete carry the fallback formals", {
       "offset",
       "limit",
       "activity_id",
-      "parent_version_number"
+      "parent_version_number",
+      "include_activity"
     ) %in%
       names(formals(synGet))
   ))
-  expect_true("parent" %in% names(formals(synDelete)))
+  expect_true(all(c("parent", "delete_source") %in% names(formals(synDelete))))
   for (generic in list(synGet, synStore, synDelete)) {
     expect_false(anyDuplicated(names(formals(generic))) > 0)
   }

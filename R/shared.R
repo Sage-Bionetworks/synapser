@@ -118,11 +118,8 @@ PYTHON_CLIENT_VERSION <- "4.15"
   Agent = c("get"),
   AgentSession = c("get"),
   Column = c("get"),
-  # The get() factory only accepts entity instances of the classes it lists in
-  # synapseclient/operations/factory_operations.py, and RecordSet, CurationTask
-  # and Grid are not among them (store/delete already handle all three).
   RecordSet = c("get"),
-  CurationTask = c("get"),
+  CurationTask = c("get", "delete"),
   Grid = c("get")
 )
 
@@ -169,6 +166,13 @@ PYTHON_CLIENT_VERSION <- "4.15"
   # constructible value types for CurationTask's `task_properties` field
   "FileBasedMetadataTaskProperties",
   "RecordBasedMetadataTaskProperties",
+  # Compute-task value types: SampleSheetGeneration/RecordSetGeneration
+  # ExecutionProperties go in CurationTask's `task_properties`, and the
+  # matching ExecutionDetails are what synSetExecutionDetails() takes
+  "SampleSheetGenerationExecutionProperties",
+  "RecordSetGenerationExecutionProperties",
+  "SampleSheetGenerationExecutionDetails",
+  "RecordSetGenerationExecutionDetails",
   "RecordSet",
   "Grid",
   "Link",
