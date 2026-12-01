@@ -49,7 +49,7 @@ synLogin()
 
 # Path or URL to your data model (CSV or JSONLD format)
 # Example: "path/to/my_data_model.csv" or "https://raw.githubusercontent.com/example.csv"
-DATA_MODEL_SOURCE <- "path/to/my_data_model.csv"
+DATA_MODEL_SOURCE <- "https://raw.githubusercontent.com/Sage-Bionetworks/synapsePythonClient/develop/tests/unit/synapseclient/extensions/schema_files/data_models/example.model.csv"
 # List of component names/data types to create schemas for, or NULL for all components/data types
 # Example: list("Patient", "Biospecimen") or NULL
 DATA_TYPE <- list("Patient")
@@ -65,7 +65,7 @@ SCHEMA_NAME <- "patient.schema"
 SCHEMA_VERSION <- "0.0.1"
 # Synapse entity ID to bind the schema to (file, folder, etc.)
 ENTITY_ID <- "syn12345678"
-```
+``` 
 
 To create a JSON Schema you need a data model, and the data types you want to
 create. The data model must be in either CSV or JSON-LD form. The data model
@@ -83,14 +83,6 @@ types, or `NULL` to create all data types in the data model.
 would be treated as a sequence of characters.
 
 ## 2. Create JSON Schemas
-
-[`synGenerateJsonschema`](../reference/synGenerateJsonschema.html) requires a
-`synapse_client` argument, which it uses for logging. Pass `syn`, the Synapse
-client object that synapser creates when it is loaded.
-
-The function returns a list with two elements: a list of the generated JSON
-Schemas (one per data type) and the paths of the files that were written.
-Access them with `[[1]]` and `[[2]]`.
 
 ### Create multiple JSON Schema
 
