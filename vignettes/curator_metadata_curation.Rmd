@@ -546,7 +546,6 @@ cat(sprintf("Task %d state is now: %s\n", TASK_ID, status$state))
 
 ### API Documentation
 
-- [`synQuerySchemaRegistry`](../reference/synQuerySchemaRegistry.html) - Search for schemas in the registry
 - [`synCreateRecordBasedMetadataTask`](../reference/synCreateRecordBasedMetadataTask.html) - Create RecordSet-based curation workflows
 - [`synCreateFileBasedMetadataTask`](../reference/synCreateFileBasedMetadataTask.html) - Create EntityView-based curation workflows
 - [`synGetDetailedValidationResults`](../reference/RecordSet_GetDetailedValidationResults.html) - Get detailed validation results for RecordSet data
