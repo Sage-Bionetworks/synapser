@@ -3097,8 +3097,8 @@ test_that("defineFunctionalClassMethod generic finds the dispatch object among i
 test_that("defineFunctionalClassMethod static-built generic routes named `cls`/`instance` to later classes, as synList does", {
   # The real case is synList. Column.list is a staticmethod and
   # registers first. Then CurationTask.list and Grid.list (classmethods)
-  # and FormGroup.list (an instance method) register under the same name.
-  # Their docs show cls or instance, so users will pass those names even
+  # register under the same name, and an instance method may too. Their
+  # docs show cls or instance, so users will pass those names even
   # though synList itself doesn't list them as arguments.
   reticulate::py_run_string("import builtins")
   define <- .localDefineFunctionalClassMethod()

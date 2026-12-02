@@ -182,8 +182,7 @@ PYTHON_CLIENT_VERSION <- "4.15"
   "WikiHistorySnapshot",
   "WikiHeader",
   "WikiPage",
-  "FormGroup",
-  "FormData",
+  # "FormData",
   "StorageLocation",
   "StorageLocationType"
 )

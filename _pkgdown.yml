@@ -216,16 +216,6 @@ reference:
   contents:
   - Grid
   - has_keyword("Grid")
-- title: FormGroup
-  desc: "Represents a [FormGroup](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/form/FormGroup.html)."
-  contents:
-  - FormGroup
-  - has_keyword("FormGroup")
-- title: FormData
-  desc: "Represents a [FormData](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/form/FormData.html) submission."
-  contents:
-  - FormData
-  - has_keyword("FormData")
 - title: Curator
   desc: "Functions for setting up metadata curation workflows and generating, registering, and binding JSON Schemas from a data model."
   contents:
