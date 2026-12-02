@@ -23,7 +23,7 @@ By following this guide, you will:
 ## Prerequisites
 
 - A Synapse account with project creation permissions
-- synapser installed (see [Installation](installation.html)). No extra install step is needed for the curator features: synapser installs `synapseclient[pandas,curator]` into its managed Python environment automatically.
+- synapser installed (see [Installation](installation.html))
 - An existing Synapse project and folder where you want to manage metadata
 - A JSON Schema registered in Synapse (many schemas are already available for Sage-affiliated projects, or you can register your own with [`synRegisterJsonschema()`](../reference/synRegisterJsonschema.html))
   - If you are using the Curator CSV data model, you can create JSON schemas by following this [guide](curator_JSONschema.html)
@@ -38,7 +38,7 @@ library(synapser)
 synLogin()
 ```
 
-## Step 2: Find the right schema for your data
+## Step 2: Find the right schema for your data (deprecated)
 
 Before creating a curation task, identify which JSON schema matches your data type. Many schemas are already registered in Synapse for Sage-affiliated projects. The schema registry contains validated schemas organized by data coordination center (DCC) and data type.
 
