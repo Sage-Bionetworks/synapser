@@ -38,36 +38,13 @@ library(synapser)
 synLogin()
 ```
 
-## Step 2: Find the right schema for your data (deprecated)
+## Step 2: Choose your metadata workflow type
 
-Before creating a curation task, identify which JSON schema matches your data type. Many schemas are already registered in Synapse for Sage-affiliated projects. The schema registry contains validated schemas organized by data coordination center (DCC) and data type.
-
-**If you need to register your own schema**, see the examples on the [`synRegisterJsonschema()`](../reference/synRegisterJsonschema.html) reference page to understand the registration process.
+Both workflows take the URI of a JSON schema registered in Synapse (see Prerequisites):
 
 ```{r eval=FALSE}
-# Find the latest schema for your specific data type
-schema_uri <- synQuerySchemaRegistry(
-  dcc = "ad", # Your data coordination center, check out the `syn69735275` table if you do not know your code
-  datatype = "IndividualAnimalMetadataTemplate" # Your specific data type
-)
-
-cat("Latest schema URI:", schema_uri, "\n")
+schema_uri <- "myOrg-mySchema-0.0.1" # URI of your registered JSON schema
 ```
-
-**When to use this approach:** You know your DCC and data type, you want the most current schema version, and it has already been registered into <https://www.synapse.org/Synapse:syn69735275/tables/>.
-
-**Alternative - browse available schemas:**
-
-```{r eval=FALSE}
-# Get all versions to see what's available
-all_schemas <- synQuerySchemaRegistry(
-  dcc = "ad",
-  datatype = "IndividualAnimalMetadataTemplate",
-  return_latest_only = FALSE
-)
-```
-
-## Step 3: Choose your metadata workflow type
 
 ### Option A: Record-based metadata
 
@@ -85,7 +62,7 @@ res <- synCreateRecordBasedMetadataTask(
   curation_task_name = "AnimalMetadata_Curation", # Must be unique within the project
   upsert_keys = list("StudyKey"), # Fields that uniquely identify records
   instructions = "Complete all required fields according to the schema. Use StudyKey to link records to your data files.",
-  schema_uri = schema_uri, # Schema found in Step 2
+  schema_uri = schema_uri, # URI of your registered JSON schema
   bind_schema_to_record_set = TRUE,
   create_grid = FALSE,
   assignee_principal_id = 123456L # Optional: Assign to a user or team
@@ -116,7 +93,7 @@ res <- synCreateFileBasedMetadataTask(
   instructions = "Annotate each file with metadata according to the schema requirements.",
   attach_wiki = FALSE, # Creates a wiki in the folder with the entity view (Defaults to FALSE)
   entity_view_name = "Animal Study Files View",
-  schema_uri = schema_uri, # Schema found in Step 2
+  schema_uri = schema_uri, # URI of your registered JSON schema
   assignee_principal_id = 123456L, # Optional: Assign to a user or team
   view_type_mask = 0x01L, # Optional: include additional entity types in the view (bitwOr(0x01L, 0x20L) for File | Docker). (Defaults to File)
   return_entities = TRUE # Return EntityView and CurationTask objects (becomes the default in v5.0.0)
@@ -222,14 +199,10 @@ library(synapser)
 # Step 1: Authenticate
 synLogin()
 
-# Step 2: Find schema
-schema_uri <- synQuerySchemaRegistry(
-  dcc = "ad",
-  datatype = "IndividualAnimalMetadataTemplate"
-)
-cat("Using schema:", schema_uri, "\n")
+# URI of your registered JSON schema
+schema_uri <- "myOrg-mySchema-0.0.1"
 
-# Step 3A: Create record-based workflow
+# Step 2A: Create record-based workflow
 res <- synCreateRecordBasedMetadataTask(
   folder_id = "syn987654321",
   record_set_name = "AnimalMetadata_Records",
@@ -249,7 +222,7 @@ cat("Record-based workflow created:\n")
 cat("  RecordSet:", record_set$id, "\n")
 cat("  CurationTask:", curation_task$task_id, "\n")
 
-# Step 3B: Create file-based workflow
+# Step 2B: Create file-based workflow
 res <- synCreateFileBasedMetadataTask(
   folder_id = "syn987654321",
   curation_task_name = "FileMetadata_Curation",
@@ -269,7 +242,7 @@ cat("  EntityView:", entity_view$id, "\n")
 cat("  CurationTask:", task$task_id, "\n")
 ```
 
-## Step 4: Work with metadata and validate (Record-based workflow)
+## Step 3: Work with metadata and validate (Record-based workflow)
 
 After creating a record-based metadata task, collaborators can enter metadata through the Grid interface. Once metadata entry is complete, you'll want to validate the data against your schema and identify any issues.
 
@@ -361,11 +334,8 @@ This example demonstrates the full workflow from creating a curation task throug
 library(synapser)
 synLogin()
 
-# Step 1: Find the schema
-schema_uri <- synQuerySchemaRegistry(
-  dcc = "ad",
-  datatype = "IndividualAnimalMetadataTemplate"
-)
+# Step 1: Set the URI of your registered JSON schema
+schema_uri <- "myOrg-mySchema-0.0.1"
 
 # Step 1.5: Create initial test data with validation examples
 # Row 1: VALID - all required fields present and valid
