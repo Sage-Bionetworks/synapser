@@ -353,12 +353,17 @@ test_that(".defineOperationsFallbacks adds the extra formals each generic needs"
       "offset",
       "limit",
       "activity_id",
-      "parent_version_number"
+      "parent_version_number",
+      "include_activity"
     ),
     names(formals(get("synGet", envir = fx$ns)))
   )
   expect_identical(0L, formals(get("synGet", envir = fx$ns))$offset)
   expect_identical(20L, formals(get("synGet", envir = fx$ns))$limit)
+  expect_identical(
+    FALSE,
+    formals(get("synGet", envir = fx$ns))$include_activity
+  )
   expect_equal(
     c("entity", "parent", "..."),
     names(formals(get("synStore", envir = fx$ns)))
