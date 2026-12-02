@@ -347,13 +347,13 @@ navbar:
         href: articles/download_data_by_synid.html
       - text: -------
       - text: Curator
-      - text: Setting up metadata curation
+      - text: Curator (administrators)
         href: articles/curator_metadata_curation.html
-      - text: Entering and updating metadata
+      - text: Curator (contributors)
         href: articles/curator_metadata_contribution.html
-      - text: Generating JSON Schemas from a data model
+      - text: Curator JSON Schemas
         href: articles/curator_JSONschema.html
-      - text: Compute tasks
+      - text: Curator Compute tasks
         href: articles/curator_compute_tasks.html
     advanced:
       text: Advanced
