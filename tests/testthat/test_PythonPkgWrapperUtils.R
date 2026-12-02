@@ -3053,6 +3053,123 @@ test_that("defineFunctionalClassMethod classmethod: errors when the first argume
   )
 })
 
+# Returns a copy of defineFunctionalClassMethod that puts the generics it
+# builds in a throwaway environment (read them back with
+# get(name, envir = environment(define))) and never calls Python: each worker
+# returns list(method, args, kwargs), what it would have sent to Python.
+.localDefineFunctionalClassMethod <- function() {
+  localNs <- new.env(parent = environment(defineFunctionalClassMethod))
+  localNs$cleanUpStackTrace <- function(callable, args) args
+  define <- defineFunctionalClassMethod
+  environment(define) <- localNs
+  define
+}
+
+test_that("defineFunctionalClassMethod generic finds the dispatch object among its arguments", {
+  define <- .localDefineFunctionalClassMethod()
+  define(
+    "synapseclient.models",
+    "InstanceFixture",
+    "xtest_pick",
+    list(args = list("self", "x"), defaults = list())
+  )
+  fn <- get("synXtestPick", envir = environment(define))
+  obj <- structure(list(), class = "InstanceFixture")
+
+  # A named `instance` is used wherever it appears...
+  result <- fn(x = "hi", instance = obj)
+  expect_identical(result$method[[1]], obj)
+  expect_equal(result$kwargs, list(x = "hi"))
+  # an earlier unnamed argument.
+  expect_identical(fn("positional", instance = obj)$method[[1]], obj)
+  expect_equal(fn("positional", instance = obj)$args, list("positional"))
+  # Otherwise the first unnamed argument, even after named ones.
+  expect_identical(fn(x = "hi", obj)$method[[1]], obj)
+  expect_equal(fn(x = "hi", obj)$kwargs, list(x = "hi"))
+  # Dotted reticulate class tags match on their last component.
+  dotted <- structure(
+    list(),
+    class = c("synapseclient.models.InstanceFixture", "python.builtin.object")
+  )
+  expect_identical(fn(instance = dotted)$method[[1]], dotted)
+})
+
+test_that("defineFunctionalClassMethod static-built generic routes named `cls`/`instance` to later classes, as synList does", {
+  # The real case is synList. Column.list is a staticmethod and
+  # registers first. Then CurationTask.list and Grid.list (classmethods)
+  # and FormGroup.list (an instance method) register under the same name.
+  # Their docs show cls or instance, so users will pass those names even
+  # though synList itself doesn't list them as arguments.
+  reticulate::py_run_string("import builtins")
+  define <- .localDefineFunctionalClassMethod()
+  # This stores a worker under the key synXtestListLike_list in the
+  # dispatch table and marks it as class-level.
+  define(
+    "builtins",
+    "list",
+    "xtest_list_like",
+    list(args = list("x"), defaults = list()),
+    pythonMethodName = "list",
+    isStatic = TRUE
+  )
+  # This stores a worker under the key synXtestListLike_dict in the
+  # dispatch table and marks it as class-level.
+  define(
+    "builtins",
+    "dict",
+    "xtest_list_like",
+    list(args = list("cls", "x"), defaults = list()),
+    pythonMethodName = "dict",
+    isClassmethod = TRUE
+  )
+  # This stores a worker under the key synXtestListLike_InstanceFixture in the
+  # dispatch table and marks it as instance-level.
+  define(
+    "synapseclient.models",
+    "InstanceFixture",
+    "xtest_list_like",
+    list(args = list("self", "x"), defaults = list()),
+    pythonMethodName = "InstanceFixture"
+  )
+  fn <- get("synXtestListLike", envir = environment(define))
+  # The generic doesn't declare instance or cls, as this function is registered
+  # as a staticmethod
+  expect_false(any(c("instance", "cls") %in% names(formals(fn))))
+
+  # The `cls` marker picks the classmethod worker and is not forwarded.
+  clsResult <- fn(x = 1, cls = structure(list(), class = "dict"))
+  expect_equal(clsResult$method[[2]], "dict")
+  expect_equal(clsResult$kwargs, list(x = 1))
+  expect_length(clsResult$args, 0)
+
+  obj <- structure(list(), class = "InstanceFixture")
+  expect_identical(fn(x = 1, instance = obj)$method[[1]], obj)
+
+  # With no dispatch object, the static class's worker runs.
+  expect_equal(fn(x = 1)$method[[2]], "list")
+})
+
+test_that("defineFunctionalClassMethod generic names the unregistered class in its error", {
+  define <- .localDefineFunctionalClassMethod()
+  define(
+    "synapseclient.models",
+    "InstanceFixture",
+    "xtest_unknown",
+    list(args = list("self", "x"), defaults = list())
+  )
+  fn <- get("synXtestUnknown", envir = environment(define))
+
+  expect_error(
+    fn(x = "hi", instance = structure(list(), class = "UnknownClass")),
+    regexp = "No 'synXtestUnknown' method registered for class 'UnknownClass'"
+  )
+  # With every argument named and none is `instance`, the first one's class.
+  expect_error(
+    fn(x = "hi"),
+    regexp = "No 'synXtestUnknown' method registered for class 'character'"
+  )
+})
+
 # ---------------------------------------------------------------------------
 # defineFunction (requires Python / gateway module)
 # ---------------------------------------------------------------------------
