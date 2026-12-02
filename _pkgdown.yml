@@ -195,6 +195,16 @@ reference:
   contents:
   - WikiHeader
   - has_keyword("WikiHeader")
+- title: FormGroup
+  desc: "Represents a [FormGroup](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/form/FormGroup.html)."
+  contents:
+  - FormGroup
+  - has_keyword("FormGroup")
+- title: FormData
+  desc: "Represents a [FormData](https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/form/FormData.html) submission."
+  contents:
+  - FormData
+  - has_keyword("FormData")
 - title: Download List
   desc: "Functions for working with the Synapse download list (cart)."
   contents:
