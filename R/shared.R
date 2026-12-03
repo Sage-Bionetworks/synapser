@@ -219,8 +219,14 @@ PYTHON_CLIENT_VERSION <- "4.15"
 
 # for synapseclient.extensions.curator: expose the synchronous library
 # functions only. The `_async` variants are dropped, like everywhere else.
+# query_schema_registry is deprecated upstream, so it is not exposed.
+.curatorFunctionsToOmit <- c("query_schema_registry")
 .curatorFunctionFilter <- function(x) {
-  if (endsWith(x$name, "_async")) NULL else x
+  if (endsWith(x$name, "_async") || any(x$name == .curatorFunctionsToOmit)) {
+    NULL
+  } else {
+    x
+  }
 }
 
 # for synapseclient.operations

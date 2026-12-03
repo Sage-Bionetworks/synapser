@@ -112,7 +112,6 @@ test_that(".curatorFunctionFilter passes through synchronous functions", {
     "create_record_based_metadata_task",
     "create_file_based_metadata_task",
     "get_or_create_curator_grid",
-    "query_schema_registry",
     "generate_jsonschema",
     "generate_jsonld",
     "register_jsonschema",
@@ -121,6 +120,10 @@ test_that(".curatorFunctionFilter passes through synchronous functions", {
     x <- list(name = fnName)
     expect_equal(x, .curatorFunctionFilter(x), info = fnName)
   }
+})
+
+test_that(".curatorFunctionFilter returns NULL for the deprecated query_schema_registry", {
+  expect_null(.curatorFunctionFilter(list(name = "query_schema_registry")))
 })
 
 test_that(".curatorFunctionFilter returns NULL for async functions", {

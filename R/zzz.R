@@ -101,7 +101,7 @@
     functionNameMapping = .functionNameMappingSynapseclientModels()
   )
   # Curator library functions (metadata task creation, schema generation,
-  # registration and binding, schema registry queries).
+  # registration and binding).
   reticulate::py_run_string("import synapseclient.extensions.curator")
   generateRWrappers(
     pyPkg = "synapseclient",

@@ -237,7 +237,6 @@ reference:
   - synCreateRecordBasedMetadataTask
   - synCreateFileBasedMetadataTask
   - synGetOrCreateCuratorGrid
-  - synQuerySchemaRegistry
   - synGenerateJsonschema
   - synGenerateJsonld
   - synRegisterJsonschema
