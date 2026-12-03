@@ -239,7 +239,7 @@ test_that(".assignEnumCallback assigns a named vector into .NAMESPACE", {
 # .defineRPackageFunctions
 # ---------------------------------------------------------------------------
 
-test_that(".defineRPackageFunctions wraps operations before models, then curator, then installs fallbacks", {
+test_that(".defineRPackageFunctions wraps operations before models, then curator and grid query classes, then installs fallbacks", {
   localNs <- new.env(parent = .zzzNs)
   calls <- list()
   assign(
@@ -260,8 +260,8 @@ test_that(".defineRPackageFunctions wraps operations before models, then curator
 
   fn()
 
-  expect_length(calls, 5)
-  containers <- vapply(calls[1:4], function(x) x$container, character(1))
+  expect_length(calls, 6)
+  containers <- vapply(calls[1:5], function(x) x$container, character(1))
   # synapseclient.operations must be wrapped before synapseclient.models; the
   # fallback shim depends on that order (see the comment above
   # .defineOperationsFallbacks in R/zzz.R).
@@ -270,11 +270,12 @@ test_that(".defineRPackageFunctions wraps operations before models, then curator
       "synapseclient.Synapse",
       "synapseclient.operations",
       "synapseclient.models",
-      "synapseclient.extensions.curator"
+      "synapseclient.extensions.curator",
+      "synapseclient.models.curation"
     ),
     containers
   )
-  expect_equal("fallbacks", calls[[5]])
+  expect_equal("fallbacks", calls[[6]])
 
   # The curator module contributes plain functions only.
   curator <- calls[[4]]
@@ -282,6 +283,13 @@ test_that(".defineRPackageFunctions wraps operations before models, then curator
   expect_identical(.setGenericCallback, curator$setGenericCallback)
   expect_identical(.curatorFunctionFilter, curator$functionFilter)
   expect_identical(.removeAllClassesClassFilter, curator$classFilter)
+
+  # The curation module contributes the grid query classes only.
+  curation <- calls[[5]]
+  expect_null(curation$functionPrefix)
+  expect_identical(.setGenericCallback, curation$setGenericCallback)
+  expect_identical(.removeAllFunctionsFunctionFilter, curation$functionFilter)
+  expect_identical(.curationQueryClassFilter, curation$classFilter)
 
   for (x in calls[1:3]) {
     expect_equal("syn", x$functionPrefix)

@@ -111,6 +111,16 @@
     classFilter = .removeAllClassesClassFilter,
     functionPrefix = "syn"
   )
+  # Grid query classes (QueryRequest, GridQuery, SelectAll, RowIsValidFilter,
+  # ...) used to build the query_request for synValidateRows().
+  reticulate::py_run_string("import synapseclient.models.curation")
+  generateRWrappers(
+    pyPkg = "synapseclient",
+    container = "synapseclient.models.curation",
+    setGenericCallback = .setGenericCallback,
+    functionFilter = .removeAllFunctionsFunctionFilter,
+    classFilter = .curationQueryClassFilter
+  )
   # Must come AFTER the synapseclient.models call above, which is what
   # populates .functionalMethodDispatch with the model-level workers.
   .defineOperationsFallbacks()

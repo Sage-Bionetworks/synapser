@@ -31,7 +31,7 @@ By following this guide, you will:
 - Completion of the certification quiz
 - A minimum of **view** access on the Synapse project
 - A minimum of **edit** access on the folder containing the RecordSet entity
-- An R environment with synapser installed. synapser installs the Synapse Python client together with its `curator` extension automatically; see the [Installation](installation.html) vignette
+- An R environment with synapser installed.
 - The Synapse ID of the project where the administrator created the curation tasks
 - (Optional) The `task_id` of a specific `CurationTask` you've been pointed at
 
@@ -179,20 +179,18 @@ print(paste0(
 
 Before you push, you can check your edits against the JSON schema bound to the RecordSet directly on the Grid session — without creating a new RecordSet version. This lets you catch and fix problems while iterating, then push once (Step 7) with clean data.
 
-Open the session with `synConnect()`, which binds a replica for the duration of the `with()` block, then call `synValidateRows()` with a `QueryRequest`. Each returned row carries its own `validation_results`. `SelectAll()` returns every column, so each row's full data comes back alongside its validation results.
+Open the session with `synWithGridConnection()`, which connects to the Grid, binds a replica, and passes the connected Grid to the function you give it. Inside that function, call `synValidateRows()` with a `QueryRequest`. When the function returns, or throws an error, the replica is unbound from the Grid object, so `synValidateRows()` can no longer be called on it. Each returned row carries its own `validation_results`. `SelectAll()` returns every column, so each row's full data comes back alongside its validation results.
 
-`synConnect()` returns a Python context manager, so use reticulate's `with()` and `%as%` to bind the connected Grid for the duration of the block. The query classes (`QueryRequest`, `GridQuery`, `SelectAll`, `RowIsValidFilter`) are not exported by synapser; import them from the Python module with `reticulate::import()`.
+Build the query with `QueryRequest()` and `GridQuery()`. `GridQuery()` takes a list of select items such as `SelectAll()`, `SelectByName()` or `CountStar()`, and an optional list of filters such as `RowIsValidFilter()` or `CellValueFilter()`.
 
 Reuse the `latest_grid` session you've been editing:
 
 ```{r eval=FALSE}
-library(reticulate)
-curation <- import("synapseclient.models.curation")
+query_request <- QueryRequest(
+  query = GridQuery(column_selection = list(SelectAll()))
+)
 
-with(latest_grid |> synConnect() %as% grid, {
-  query_request <- curation$QueryRequest(
-    query = curation$GridQuery(column_selection = list(curation$SelectAll()))
-  )
+latest_grid |> synWithGridConnection(function(grid) {
   query_result <- grid |> synValidateRows(query_request = query_request)
 
   if (length(query_result$rows) == 0) {
@@ -206,39 +204,36 @@ with(latest_grid |> synConnect() %as% grid, {
 })
 ```
 
-If you're landing here with only a `record_set_id` (no session yet), `synConnect()` will create — or, with `synConnect(attach_to_previous_session = TRUE)`, reattach to a session for you:
+If you're landing here with only a `record_set_id` (no session yet), `synWithGridConnection()` will create a session for you — or, with `attach_to_previous_session = TRUE`, reattach to one:
 
 ```{r eval=FALSE}
-library(reticulate)
-curation <- import("synapseclient.models.curation")
+query_request <- QueryRequest(
+  query = GridQuery(column_selection = list(SelectAll()))
+)
 
-with(Grid(record_set_id = "syn123456789") |> synConnect() %as% grid, {
-  query_request <- curation$QueryRequest(
-    query = curation$GridQuery(column_selection = list(curation$SelectAll()))
-  )
-  query_result <- grid |> synValidateRows(query_request = query_request)
+Grid(record_set_id = "syn123456789") |>
+  synWithGridConnection(function(grid) {
+    query_result <- grid |> synValidateRows(query_request = query_request)
 
-  for (row in query_result$rows) {
-    cat("Row ID:", row$row_id, "Validation Result:\n")
-    print(row$validation_results)
-  }
-})
+    for (row in query_result$rows) {
+      cat("Row ID:", row$row_id, "Validation Result:\n")
+      print(row$validation_results)
+    }
+  }, attach_to_previous_session = TRUE)
 ```
 
 To focus on just the rows that currently fail, add a `RowIsValidFilter` and set `include_validation_messages = TRUE` so each row’s `validation_results` includes the full `all_validation_messages` list:
 
 ```{r eval=FALSE}
-library(reticulate)
-curation <- import("synapseclient.models.curation")
-
-with(latest_grid |> synConnect() %as% grid, {
-  query_request <- curation$QueryRequest(
-    query = curation$GridQuery(
-      column_selection = list(curation$SelectAll()),
-      filters = list(curation$RowIsValidFilter(value = FALSE)),
-      include_validation_messages = TRUE
-    )
+query_request <- QueryRequest(
+  query = GridQuery(
+    column_selection = list(SelectAll()),
+    filters = list(RowIsValidFilter(value = FALSE)),
+    include_validation_messages = TRUE
   )
+)
+
+latest_grid |> synWithGridConnection(function(grid) {
   query_result <- grid |> synValidateRows(query_request = query_request)
 
   for (row in query_result$rows) {
@@ -367,7 +362,7 @@ This writes the Grid annotation values back to each file as Synapse annotations.
 
 Note: for file-based grids, the value you pass for `sync_type` (or omitting it) makes no difference — synchronizing always behaves as `"PULL_PUSH"`; there is no separate preview (`"PULL"`) step. This is unlike record-based grids (Step 4), where the value genuinely changes behavior, so it's worth choosing deliberately there.
 
-**No per-row export report — but in-session validation still works.** There is no versioned RecordSet, so the validation report reviewed in Step 8 (`synSynchronize(sync_type = "PULL_PUSH")` → `synGetDetailedValidationResults()`) does not apply. However, the in-session validation from Step 6 works identically for file-based grids: a file-based session created from an `initial_query` still carries a bound JSON schema (`grid_json_schema_id`), so `synConnect()` + `synValidateRows()` returns the same per-row `validation_results`. This is your primary contributor-side check for file-based tasks — run it before `synSynchronize()`.
+**No per-row export report — but in-session validation still works.** There is no versioned RecordSet, so the validation report reviewed in Step 8 (`synSynchronize(sync_type = "PULL_PUSH")` → `synGetDetailedValidationResults()`) does not apply. However, the in-session validation from Step 6 works identically for file-based grids: a file-based session created from an `initial_query` still carries a bound JSON schema (`grid_json_schema_id`), so `synWithGridConnection()` + `synValidateRows()` returns the same per-row `validation_results`. This is your primary contributor-side check for file-based tasks — run it before `synSynchronize()`.
 
 ## Appendix
 
@@ -395,7 +390,8 @@ Deleting is permanent — you can no longer synchronize from this session. If yo
 - [`synGetOrCreateCuratorGrid`](../reference/synGetOrCreateCuratorGrid.html) - Get the Grid attached to a CurationTask, creating and linking one if needed
 - [`synCreateGridSession`](../reference/CurationTask_CreateGridSession.html) - Always create a new Grid session for a CurationTask and link it to the task status
 - [`synSetTaskState`](../reference/CurationTask_SetTaskState.html) - Set the state on a CurationTask's status
-- [`synConnect`](../reference/Grid_Connect.html) - Connect to a Grid session and bind a replica for in-session validation
+- [`synWithGridConnection`](../reference/synWithGridConnection.html) - Connect to a Grid session, bind a replica, and run validation code against it
+- [`synConnect`](../reference/Grid_Connect.html) - Lower-level connect that returns a Python context manager
 - [`synValidateRows`](../reference/Grid_ValidateRows.html) - Validate a Grid session's rows against the bound JSON schema
 - [`synDownloadCsv`](../reference/Grid_DownloadCsv.html) - Download Grid contents as a local CSV
 - [`synImportCsv`](../reference/Grid_ImportCsv.html) - Upsert CSV edits back into a Grid session (record-based grids only)

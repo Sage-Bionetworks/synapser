@@ -354,6 +354,34 @@ test_that(".synapseModelClassFilter exemption does not bypass the other cull rul
 })
 
 # ---------------------------------------------------------------------------
+# .curationQueryClassFilter
+# ---------------------------------------------------------------------------
+
+test_that(".curationQueryClassFilter returns NULL for classes not in the include list", {
+  expect_null(.curationQueryClassFilter(list(name = "Grid")))
+  expect_null(.curationQueryClassFilter(list(name = "SelectItem")))
+  expect_null(.curationQueryClassFilter(list(name = "Filter")))
+})
+
+test_that(".curationQueryClassFilter keeps the query classes and drops to_synapse_request", {
+  x <- list(
+    name = "QueryRequest",
+    methods = list(
+      list(name = "QueryRequest"),
+      list(name = "to_synapse_request")
+    )
+  )
+  result <- .curationQueryClassFilter(x)
+  expect_equal(result$name, "QueryRequest")
+  expect_equal(sapply(result$methods, `[[`, "name"), "QueryRequest")
+})
+
+test_that(".curationQueryClassFilter keeps a class with no methods unchanged", {
+  x <- list(name = "SelectAll")
+  expect_identical(.curationQueryClassFilter(x), x)
+})
+
+# ---------------------------------------------------------------------------
 # .functionNameMapping
 # ---------------------------------------------------------------------------
 

@@ -39,12 +39,7 @@ NULL
 ## Example 1: Create and manage a grid session workflow
 
     library(synapser)
-    library(reticulate)
     synLogin()
-
-    # QueryRequest, GridQuery and SelectAll are not exposed by synapser, so
-    # import them from the underlying Python client
-    curation = import("synapseclient.models.curation")
 
     # Create a new grid session from a record set
     grid = Grid(record_set_id = "syn1234567") |> synCreate()
@@ -52,11 +47,11 @@ NULL
 
     # Validate rows. SelectAll() selects every column, so each row's full
     # data is returned alongside its validation results.
-    with(synConnect(grid) \%as\% session, {
-        query_request = curation$QueryRequest(
-            query = curation$GridQuery(column_selection = list(curation$SelectAll()))
-        )
-        result = session |> synValidateRows(query_request = query_request)
+    query_request <- QueryRequest(
+        query = GridQuery(column_selection = list(SelectAll()))
+    )
+    grid |> synWithGridConnection(function(session) {
+        result <- session |> synValidateRows(query_request = query_request)
         for (row in result$rows) {
             print(sprintf("Row ID: \%s", row$row_id))
             print(row$validation_results)
@@ -75,10 +70,9 @@ NULL
     library(reticulate)
     synLogin()
 
-    # Query, QueryRequest, GridQuery and SelectAll are not exposed by
-    # synapser, so import them from the underlying Python client
+    # The Query class is not exposed by synapser, so import it from the
+    # underlying Python client
     models = import("synapseclient.models")
-    curation = import("synapseclient.models.curation")
 
     # Create a grid from an entity view query
     query = models$Query(sql = "SELECT * FROM syn1234567")
@@ -86,11 +80,11 @@ NULL
 
     # Validate rows. SelectAll() selects every column, so each row's full
     # data is returned alongside its validation results.
-    with(synConnect(grid) \%as\% session, {
-        query_request = curation$QueryRequest(
-            query = curation$GridQuery(column_selection = list(curation$SelectAll()))
-        )
-        result = session |> synValidateRows(query_request = query_request)
+    query_request <- QueryRequest(
+        query = GridQuery(column_selection = list(SelectAll()))
+    )
+    grid |> synWithGridConnection(function(session) {
+        result <- session |> synValidateRows(query_request = query_request)
         for (row in result$rows) {
             print(sprintf("Row ID: \%s", row$row_id))
             print(row$validation_results)
@@ -112,15 +106,16 @@ NULL
 \section{Methods}{
 \itemize{
 \item \code{Grid(record_set_id=NULL, initial_query=NULL, owner_principal_id=NULL, authorization_mode=NULL, session_id=NULL, started_by=NULL, started_on=NULL, etag=NULL, modified_on=NULL, last_replica_id_client=NULL, last_replica_id_service=NULL, grid_json_schema_id=NULL, source_entity_id=NULL, source_entity_version_number=NULL, record_set_version_number=NULL, validation_summary_statistics=NULL)}: Constructor for \code{\link{Grid}}
-\item \code{\link[=Grid_synConnect]{synConnect}(instance, attach_to_previous_session=FALSE, timeout=120L, synapse_client=NULL)}: Connects to a grid session and binds a single replica to it for the
-duration of a \code{with()} block (use reticulate's \code{\%as\%} to name the connected Grid).
+\item \code{\link[=Grid_synConnect]{synConnect}(instance, attach_to_previous_session=FALSE, timeout=120L, synapse_client=NULL)}: Connects to a grid session and binds a single replica to it. Most callers should use
+\code{\link{synWithGridConnection}()}, which connects, runs a function with the connected
+Grid, and unbinds the replica from the Grid afterwards.
 \cr
 \cr
 If \code{session_id} is not already set (e.g. from \code{\link[=CurationTask_synCreateGridSession]{synCreateGridSession}()}),
 creates a new grid session first via \code{record_set_id} or
 \code{initial_query}, same as \code{\link[=Grid_synCreate]{synCreate}()}. Either way, one replica is then
 created that is reused by every
-\code{\link[=Grid_synValidateRows]{synValidateRows}()} call made within the block.
+\code{\link[=Grid_synValidateRows]{synValidateRows}()} call made while connected.
 \item \code{\link[=Grid_synCreate]{synCreate}(instance, attach_to_previous_session=FALSE, timeout=120L, synapse_client=NULL)}: Creates a new grid session from a \code{record_set_id} or \code{initial_query}.
 \cr
 \cr

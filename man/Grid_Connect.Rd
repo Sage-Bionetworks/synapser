@@ -5,19 +5,18 @@
 Grid :  connect
 }
 \description{
-Connects to a grid session and binds a single replica to it for the
-duration of a \code{with()} block.
+Connects to a grid session and binds a single replica to it.
 
-\code{synConnect()} returns a Python context manager rather than a connected Grid.
-Use it with \code{with()} and reticulate's \code{\%as\%} operator (attach reticulate with
-\code{library(reticulate)}) to name the connected Grid inside the block; the replica
-is released when the block exits.
+For most uses, call \code{\link{synWithGridConnection}()} instead: it connects, passes the
+connected Grid to a function you supply, and unbinds the replica from the Grid when that
+function returns or throws an error. \code{synConnect()} is the lower-level building block; it
+returns a Python context manager rather than a connected Grid.
 
 If \code{session_id} is not already set (e.g. from \code{\link[=CurationTask_synCreateGridSession]{synCreateGridSession}()}),
 creates a new grid session first via \code{record_set_id} or
 \code{initial_query}, same as \code{\link[=Grid_synCreate]{synCreate}()}. Either way, one replica is then
 created that is reused by every
-\code{\link[=Grid_synValidateRows]{synValidateRows}()} call made within the block.
+\code{\link[=Grid_synValidateRows]{synValidateRows}()} call made while connected.
 }
 \usage{
 synConnect(instance, attach_to_previous_session=FALSE, timeout=120L, synapse_client=NULL)
@@ -29,50 +28,45 @@ synConnect(instance, attach_to_previous_session=FALSE, timeout=120L, synapse_cli
 \item{synapse_client}{(Optional[Synapse]) If not passed in, the last created instance from the Synapse class constructor will be used.}
 }
 \value{
-A context manager that, when entered with \code{with()}, yields the connected Grid, with a replica bound to it.
+A Python context manager that yields the connected Grid, with a replica bound to it.
+Pass the Grid to \code{\link{synWithGridConnection}()} rather than using this value directly.
 }
 \examples{
 \dontrun{
 ## Example 1: Validate rows using a newly created grid session
 
     library(synapser)
-    library(reticulate)
     synLogin()
 
-    # QueryRequest, GridQuery and SelectAll are not exposed by synapser, so
-    # import them from the underlying Python client
-    curation = import("synapseclient.models.curation")
+    query_request <- QueryRequest(
+        query = GridQuery(column_selection = list(SelectAll()))
+    )
 
-    with(synConnect(Grid(record_set_id = "syn1234567")) \%as\% session, {
-        query_request = curation$QueryRequest(
-            query = curation$GridQuery(column_selection = list(curation$SelectAll()))
-        )
-        result = session |> synValidateRows(query_request = query_request)
-        for (row in result$rows) {
-            print(sprintf("Row ID: \%s", row$row_id))
-            print(row$validation_results)
-        }
-    })
+    Grid(record_set_id = "syn1234567") |>
+        synWithGridConnection(function(session) {
+            result <- session |> synValidateRows(query_request = query_request)
+            for (row in result$rows) {
+                print(sprintf("Row ID: \%s", row$row_id))
+                print(row$validation_results)
+            }
+        })
 
 ## Example 2: Validate rows using an existing grid session
 
-    # If a session_id is already set, synConnect() will not create a new grid
-    # session.
+    # If a session_id is already set, no new grid session is created.
 
     library(synapser)
-    library(reticulate)
     synLogin()
 
-    curation = import("synapseclient.models.curation")
+    task <- CurationTask(task_id = 1234L)
+    grid <- task |> synCreateGridSession()
 
-    task = CurationTask(task_id = 1234L)
-    grid = task |> synCreateGridSession()
+    query_request <- QueryRequest(
+        query = GridQuery(column_selection = list(SelectAll()))
+    )
 
-    with(synConnect(grid) \%as\% session, {
-        query_request = curation$QueryRequest(
-            query = curation$GridQuery(column_selection = list(curation$SelectAll()))
-        )
-        result = session |> synValidateRows(query_request = query_request)
+    grid |> synWithGridConnection(function(session) {
+        result <- session |> synValidateRows(query_request = query_request)
         for (row in result$rows) {
             print(sprintf("Row ID: \%s", row$row_id))
             print(row$validation_results)

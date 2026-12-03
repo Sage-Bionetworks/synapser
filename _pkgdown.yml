@@ -216,6 +216,21 @@ reference:
   contents:
   - Grid
   - has_keyword("Grid")
+  - synWithGridConnection
+- title: Grid queries
+  desc: "Classes for building the query passed to `synValidateRows()` on a connected Grid."
+  contents:
+  - QueryRequest
+  - GridQuery
+  - SelectAll
+  - SelectByName
+  - SelectSelection
+  - CountStar
+  - RowIsValidFilter
+  - RowIdFilter
+  - RowSelectionFilter
+  - RowValidationResultFilter
+  - CellValueFilter
 - title: Curator
   desc: "Functions for setting up metadata curation workflows and generating, registering, and binding JSON Schemas from a data model."
   contents:

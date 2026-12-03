@@ -248,6 +248,39 @@ PYTHON_CLIENT_VERSION <- "4.15"
   if (any(x$name == .operationsClassesToInclude)) x else NULL
 }
 
+# Grid query classes from synapseclient.models.curation. They are not exported
+# from synapseclient.models, so the models pass never sees them. Callers build
+# them to pass a QueryRequest to synValidateRows(), e.g.
+# `QueryRequest(query = GridQuery(column_selection = list(SelectAll())))`.
+# Their only method, to_synapse_request(), is internal and is dropped.
+.curationQueryClassesToInclude <- c(
+  "QueryRequest",
+  "GridQuery",
+  # SelectItem subclasses, for GridQuery's `column_selection`
+  "SelectAll",
+  "SelectByName",
+  "SelectSelection",
+  "CountStar",
+  # Filter subclasses, for GridQuery's `filters`
+  "RowIsValidFilter",
+  "RowIdFilter",
+  "RowSelectionFilter",
+  "RowValidationResultFilter",
+  "CellValueFilter"
+)
+.curationQueryClassFilter <- function(x) {
+  if (!any(x$name == .curationQueryClassesToInclude)) {
+    return(NULL)
+  }
+  if (!is.null(x$methods)) {
+    x$methods <- Filter(
+      function(method) !any(method$name == .modelClassMethodsToOmit),
+      x$methods
+    )
+  }
+  x
+}
+
 # for synapseclient.models
 .synapseModelClassFilter <- function(x) {
   if (!any(x$name == .modelClassesToInclude)) {
