@@ -100,6 +100,27 @@
     generateFunctionalInterface = TRUE,
     functionNameMapping = .functionNameMappingSynapseclientModels()
   )
+  # Curator library functions (metadata task creation, schema generation,
+  # registration and binding).
+  reticulate::py_run_string("import synapseclient.extensions.curator")
+  generateRWrappers(
+    pyPkg = "synapseclient",
+    container = "synapseclient.extensions.curator",
+    setGenericCallback = .setGenericCallback,
+    functionFilter = .curatorFunctionFilter,
+    classFilter = .removeAllClassesClassFilter,
+    functionPrefix = "syn"
+  )
+  # Grid query classes (QueryRequest, GridQuery, SelectAll, RowIsValidFilter,
+  # ...) used to build the query_request for synValidateRows().
+  reticulate::py_run_string("import synapseclient.models.curation")
+  generateRWrappers(
+    pyPkg = "synapseclient",
+    container = "synapseclient.models.curation",
+    setGenericCallback = .setGenericCallback,
+    functionFilter = .removeAllFunctionsFunctionFilter,
+    classFilter = .curationQueryClassFilter
+  )
   # Must come AFTER the synapseclient.models call above, which is what
   # populates .functionalMethodDispatch with the model-level workers.
   .defineOperationsFallbacks()
@@ -134,8 +155,12 @@
 #             activity_id, parent_version_number -- Activity$get is a
 #             classmethod that fetches by activity ID or by parent entity
 #             (parent_id is already a factory formal).
+#             include_activity -- RecordSet$get can also fetch the
+#             RecordSet's provenance.
 #   synDelete parent                      -- Activity$delete disassociates from
 #             the parent entity and then deletes it.
+#             delete_source                -- CurationTask$delete can also delete
+#             the task's EntityView or RecordSet.
 #
 # synStore needs nothing added: Activity$store wants `parent`, which the store
 # factory already has. Re-run that derivation whenever
@@ -150,10 +175,11 @@
       offset = 0L,
       limit = 20L,
       activity_id = NULL,
-      parent_version_number = NULL
+      parent_version_number = NULL,
+      include_activity = FALSE
     ),
     synStore = NULL,
-    synDelete = alist(parent = NULL)
+    synDelete = alist(parent = NULL, delete_source = FALSE)
   )
 
   for (generic in c("synGet", "synStore", "synDelete")) {

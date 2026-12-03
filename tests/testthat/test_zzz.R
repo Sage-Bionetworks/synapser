@@ -38,8 +38,19 @@ test_that(".onLoad forces single-threaded mode in synapseclient", {
 })
 
 test_that("pandas is available", {
-  # .onLoad requires synapseclient[pandas], which brings in pandas.
+  # .onLoad requires synapseclient[pandas,curator], which brings in pandas.
   expect_error(reticulate::py_run_string("import pandas"), NA)
+})
+
+test_that("the curator extra's dependencies are available", {
+  # synGenerateJsonschema()/synGenerateJsonld() import these at call time.
+  for (module in c("inflection", "networkx", "dataclasses_json", "rdflib")) {
+    expect_error(
+      reticulate::py_run_string(sprintf("import %s", module)),
+      NA,
+      info = module
+    )
+  }
 })
 
 # Returns a copy of .onLoad whose package-side helpers are no-ops and whose
@@ -83,7 +94,7 @@ test_that(".onLoad requires the pinned synapseclient in the managed environment 
   expect_equal("py_require", calls[[1]])
   expect_equal("import synapseclient", calls[[2]])
   expect_equal(
-    paste0("synapseclient[pandas]==", PYTHON_CLIENT_VERSION),
+    paste0("synapseclient[pandas,curator]==", PYTHON_CLIENT_VERSION),
     required
   )
   expect_equal("managed", reticulatePython)
@@ -228,7 +239,7 @@ test_that(".assignEnumCallback assigns a named vector into .NAMESPACE", {
 # .defineRPackageFunctions
 # ---------------------------------------------------------------------------
 
-test_that(".defineRPackageFunctions wraps operations before models, then installs fallbacks", {
+test_that(".defineRPackageFunctions wraps operations before models, then curator and grid query classes, then installs fallbacks", {
   localNs <- new.env(parent = .zzzNs)
   calls <- list()
   assign(
@@ -249,8 +260,8 @@ test_that(".defineRPackageFunctions wraps operations before models, then install
 
   fn()
 
-  expect_length(calls, 4)
-  containers <- vapply(calls[1:3], function(x) x$container, character(1))
+  expect_length(calls, 6)
+  containers <- vapply(calls[1:5], function(x) x$container, character(1))
   # synapseclient.operations must be wrapped before synapseclient.models; the
   # fallback shim depends on that order (see the comment above
   # .defineOperationsFallbacks in R/zzz.R).
@@ -258,11 +269,27 @@ test_that(".defineRPackageFunctions wraps operations before models, then install
     c(
       "synapseclient.Synapse",
       "synapseclient.operations",
-      "synapseclient.models"
+      "synapseclient.models",
+      "synapseclient.extensions.curator",
+      "synapseclient.models.curation"
     ),
     containers
   )
-  expect_equal("fallbacks", calls[[4]])
+  expect_equal("fallbacks", calls[[6]])
+
+  # The curator module contributes plain functions only.
+  curator <- calls[[4]]
+  expect_equal("syn", curator$functionPrefix)
+  expect_identical(.setGenericCallback, curator$setGenericCallback)
+  expect_identical(.curatorFunctionFilter, curator$functionFilter)
+  expect_identical(.removeAllClassesClassFilter, curator$classFilter)
+
+  # The curation module contributes the grid query classes only.
+  curation <- calls[[5]]
+  expect_null(curation$functionPrefix)
+  expect_identical(.setGenericCallback, curation$setGenericCallback)
+  expect_identical(.removeAllFunctionsFunctionFilter, curation$functionFilter)
+  expect_identical(.curationQueryClassFilter, curation$classFilter)
 
   for (x in calls[1:3]) {
     expect_equal("syn", x$functionPrefix)
@@ -334,18 +361,23 @@ test_that(".defineOperationsFallbacks adds the extra formals each generic needs"
       "offset",
       "limit",
       "activity_id",
-      "parent_version_number"
+      "parent_version_number",
+      "include_activity"
     ),
     names(formals(get("synGet", envir = fx$ns)))
   )
   expect_identical(0L, formals(get("synGet", envir = fx$ns))$offset)
   expect_identical(20L, formals(get("synGet", envir = fx$ns))$limit)
+  expect_identical(
+    FALSE,
+    formals(get("synGet", envir = fx$ns))$include_activity
+  )
   expect_equal(
     c("entity", "parent", "..."),
     names(formals(get("synStore", envir = fx$ns)))
   )
   expect_equal(
-    c("entity", "version_only", "...", "parent"),
+    c("entity", "version_only", "...", "parent", "delete_source"),
     names(formals(get("synDelete", envir = fx$ns)))
   )
 })
@@ -569,11 +601,12 @@ test_that("installed synGet/synStore/synDelete carry the fallback formals", {
       "offset",
       "limit",
       "activity_id",
-      "parent_version_number"
+      "parent_version_number",
+      "include_activity"
     ) %in%
       names(formals(synGet))
   ))
-  expect_true("parent" %in% names(formals(synDelete)))
+  expect_true(all(c("parent", "delete_source") %in% names(formals(synDelete))))
   for (generic in list(synGet, synStore, synDelete)) {
     expect_false(anyDuplicated(names(formals(generic))) > 0)
   }

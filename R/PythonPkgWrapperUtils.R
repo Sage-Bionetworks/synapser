@@ -301,10 +301,11 @@ defineClassMethod <- function(
 #   1. An inner worker — a closure bound to the specific class — in
 #      .functionalMethodDispatch table under the key "<genericName>_<className>".
 #   2. A single public generic (e.g. synGetAcl, synGetFromId, synQuery) in the
-#      package namespace the first time it is seen. The generic inspects
-#      class(firstArg)[1] at call time, looks up the matching inner worker,
-#      and delegates to it — one public function dispatches across all
-#      registered classes:
+#      package namespace the first time it is seen. At call time the generic
+#      takes the dispatch object (the argument named `instance` or `cls`,
+#      otherwise the first unnamed argument), strips the module path from each
+#      of its class tags, and delegates to the first matching inner worker —
+#      one public function dispatches across all registered classes:
 #        File(...) |> synGetAcl()    # routes to synGetAcl_File worker
 #        Project(...) |> synGetAcl() # routes to synGetAcl_Project worker
 #
@@ -455,24 +456,58 @@ defineFunctionalClassMethod <- function(
         ))
       }
 
-      cls <- class(dots[[1]])[1]
-      key <- paste0(gn, "_", cls)
-      if (exists(key, envir = tbl, inherits = FALSE)) {
-        # Classmethod/staticmethod workers take (...) -- dots[[1]] is only a
-        # dispatch marker, not real data, so it's dropped. Instance-method
-        # workers take (instance, ...) and need dots[[1]] as `instance`.
-        # Ask per key rather than reading the captured isClassLevel: that one
-        # belongs to whichever class built this generic, and a later class
-        # registered under the same verb may be the other shape.
-        callArgs <- if (.isClassLevelFunctionalMethod(key)) dots[-1] else dots
-        return(do.call(get(key, envir = tbl), args = callArgs))
+      # The dispatch object is whatever binds to the dispatch formal: an
+      # argument named `instance` or `cls` if supplied, otherwise the first
+      # unnamed argument -- the same rule .defineOperationsFallbacks() applies
+      # in R/zzz.R. Both names are checked because the generic's formals come
+      # from whichever class that registered this verb first, and a later class
+      # may register it with the other shape (instance method vs. classmethod).
+      argNames <- methods::allNames(dots)
+      pos <- match(c("instance", "cls"), argNames)
+      pos <- pos[!is.na(pos)][1]
+      if (is.na(pos)) {
+        pos <- match("", argNames)
+      }
+
+      if (!is.na(pos)) {
+        # Objects reached through a list, a tuple or a field (e.g. the
+        # CurationTask in synCreateRecordBasedMetadataTask(...)[[2]]) carry
+        # reticulate's dotted class tags (e.g.
+        # "synapseclient.models.curation.CurationTask") instead of the short
+        # name, so the module path is stripped from each tag and the first one
+        # with a worker is used.
+        keys <- paste0(gn, "_", sub(".*\\.", "", class(dots[[pos]])))
+        key <- Find(
+          function(k) exists(k, envir = tbl, inherits = FALSE),
+          keys
+        )
+        if (!is.null(key)) {
+          # Classmethod/staticmethod workers take (...) -- the dispatch object
+          # is only a marker, not real data, so it's dropped. Instance-method
+          # workers take (instance, ...) and get it unnamed in first position.
+          # Ask per key rather than reading the captured isClassLevel: that one
+          # belongs to whichever class built this generic, and a later class
+          # registered under the same verb may be the other shape.
+          callArgs <- if (.isClassLevelFunctionalMethod(key)) {
+            dots[-pos]
+          } else {
+            c(list(dots[[pos]]), dots[-pos])
+          }
+          return(do.call(get(key, envir = tbl), args = callArgs))
+        }
       }
 
       if (isStatic) {
         return(do.call(get(originalClassMethodKey, envir = tbl), args = dots))
       }
 
-      stop(sprintf("No '%s' method registered for class '%s'", gn, cls))
+      # With no dispatch object found, report the first argument's class, as
+      # before -- the same message as any other unregistered class.
+      stop(sprintf(
+        "No '%s' method registered for class '%s'",
+        gn,
+        class(dots[[if (is.na(pos)) 1 else pos]])[1]
+      ))
     }
     # Expose method-specific formals so callers can see available params (e.g. via ?synSnapshot).
     # A leading self/cls from the raw Python signature has no R-side meaning of its

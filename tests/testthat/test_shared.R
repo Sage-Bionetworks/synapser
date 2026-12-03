@@ -104,6 +104,34 @@ test_that(".modelsFunctionFilter keeps the public module-level query functions",
 })
 
 # ---------------------------------------------------------------------------
+# .curatorFunctionFilter
+# ---------------------------------------------------------------------------
+
+test_that(".curatorFunctionFilter passes through synchronous functions", {
+  for (fnName in c(
+    "create_record_based_metadata_task",
+    "create_file_based_metadata_task",
+    "get_or_create_curator_grid",
+    "generate_jsonschema",
+    "generate_jsonld",
+    "register_jsonschema",
+    "bind_jsonschema"
+  )) {
+    x <- list(name = fnName)
+    expect_equal(x, .curatorFunctionFilter(x), info = fnName)
+  }
+})
+
+test_that(".curatorFunctionFilter returns NULL for the deprecated query_schema_registry", {
+  expect_null(.curatorFunctionFilter(list(name = "query_schema_registry")))
+})
+
+test_that(".curatorFunctionFilter returns NULL for async functions", {
+  expect_null(.curatorFunctionFilter(list(name = "register_jsonschema_async")))
+  expect_null(.curatorFunctionFilter(list(name = "bind_jsonschema_async")))
+})
+
+# ---------------------------------------------------------------------------
 # .operationsFunctionNamesFilter
 # ---------------------------------------------------------------------------
 
@@ -326,6 +354,34 @@ test_that(".synapseModelClassFilter exemption does not bypass the other cull rul
   result <- .synapseModelClassFilter(x)
   resultNames <- sapply(result$methods, `[[`, "name")
   expect_equal("get", resultNames)
+})
+
+# ---------------------------------------------------------------------------
+# .curationQueryClassFilter
+# ---------------------------------------------------------------------------
+
+test_that(".curationQueryClassFilter returns NULL for classes not in the include list", {
+  expect_null(.curationQueryClassFilter(list(name = "Grid")))
+  expect_null(.curationQueryClassFilter(list(name = "SelectItem")))
+  expect_null(.curationQueryClassFilter(list(name = "Filter")))
+})
+
+test_that(".curationQueryClassFilter keeps the query classes and drops to_synapse_request", {
+  x <- list(
+    name = "QueryRequest",
+    methods = list(
+      list(name = "QueryRequest"),
+      list(name = "to_synapse_request")
+    )
+  )
+  result <- .curationQueryClassFilter(x)
+  expect_equal(result$name, "QueryRequest")
+  expect_equal(sapply(result$methods, `[[`, "name"), "QueryRequest")
+})
+
+test_that(".curationQueryClassFilter keeps a class with no methods unchanged", {
+  x <- list(name = "SelectAll")
+  expect_identical(.curationQueryClassFilter(x), x)
 })
 
 # ---------------------------------------------------------------------------

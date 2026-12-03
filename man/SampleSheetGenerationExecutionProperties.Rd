@@ -1,0 +1,29 @@
+\name{SampleSheetGenerationExecutionProperties}
+\alias{SampleSheetGenerationExecutionProperties}
+\docType{class}
+\title{
+SampleSheetGenerationExecutionProperties
+}
+\format{An S3-style class object.}
+\description{
+A set of \code{\link{CurationTask}} properties for a task that generates a sample sheet from the
+annotations of an existing file-based curation task.
+
+Represents a \href{https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/curation/execution/SampleSheetGenerationExecutionProperties.html}{Synapse SampleSheetGenerationExecutionProperties}.
+}
+\usage{
+SampleSheetGenerationExecutionProperties(input_task_id=NULL, destination_task_id=NULL)
+}
+\arguments{
+\item{input_task_id}{(Optional[integer]) The ID of the file-based \code{\link{CurationTask}} (with \code{\link{FileBasedMetadataTaskProperties}}) whose FileView provides the source annotations.}
+\item{destination_task_id}{(Optional[integer]) The ID of the record-based \code{\link{CurationTask}} whose RecordSet will receive the generated sample sheet as a new version. The JSON Schema bound to that RecordSet establishes the target sample sheet format.}
+}
+\value{
+NULL
+}
+\section{Methods}{
+\itemize{
+\item \code{SampleSheetGenerationExecutionProperties(input_task_id=NULL, destination_task_id=NULL)}: Constructor for \code{\link{SampleSheetGenerationExecutionProperties}}
+}
+}
+

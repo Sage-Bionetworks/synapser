@@ -9,7 +9,9 @@
 # the synapser package itself is installed.
 PYTHON_CLIENT_VERSION <- "4.15"
 
-# Declares the pinned synapseclient requirement and imports it. synapser only
+# Declares the pinned synapseclient requirement and imports it. The `curator`
+# extra supplies the dependencies (inflection, networkx, dataclasses-json,
+# rdflib) that synGenerateJsonschema()/synGenerateJsonld() import at call time. synapser only
 # supports the Python environment reticulate provisions with uv, so this forces
 # that environment, overriding any RETICULATE_PYTHON the user set, and never
 # installs into another one.
@@ -21,7 +23,7 @@ PYTHON_CLIENT_VERSION <- "4.15"
 .importSynapseclient <- function() {
   Sys.setenv(RETICULATE_PYTHON = "managed")
   reticulate::py_require(
-    paste("synapseclient[pandas]==", PYTHON_CLIENT_VERSION, sep = "")
+    paste("synapseclient[pandas,curator]==", PYTHON_CLIENT_VERSION, sep = "")
   )
   config <- reticulate::py_config()
   if (!isTRUE(config$ephemeral)) {
@@ -115,7 +117,10 @@ PYTHON_CLIENT_VERSION <- "4.15"
   JSONSchema = c("get"),
   Agent = c("get"),
   AgentSession = c("get"),
-  Column = c("get")
+  Column = c("get"),
+  RecordSet = c("get"),
+  CurationTask = c("get", "delete"),
+  Grid = c("get")
 )
 
 
@@ -155,9 +160,21 @@ PYTHON_CLIENT_VERSION <- "4.15"
   # UserPreference is the constructible value type for UserProfile's
   # `preferences` field (Optional[list[UserPreference]])
   "UserPreference",
-  # "CurationTask",
-  # "RecordSet",
-  # "Grid",
+  # Curator models (metadata curation tasks, grids, and record sets)
+  "CurationTask",
+  # FileBasedMetadataTaskProperties/RecordBasedMetadataTaskProperties are the
+  # constructible value types for CurationTask's `task_properties` field
+  "FileBasedMetadataTaskProperties",
+  "RecordBasedMetadataTaskProperties",
+  # Compute-task value types: SampleSheetGeneration/RecordSetGeneration
+  # ExecutionProperties go in CurationTask's `task_properties`, and the
+  # matching ExecutionDetails are what synSetExecutionDetails() takes
+  "SampleSheetGenerationExecutionProperties",
+  "RecordSetGenerationExecutionProperties",
+  "SampleSheetGenerationExecutionDetails",
+  "RecordSetGenerationExecutionDetails",
+  "RecordSet",
+  "Grid",
   "Link",
   "Organization",
   "JSONSchema",
@@ -200,6 +217,18 @@ PYTHON_CLIENT_VERSION <- "4.15"
   x
 }
 
+# for synapseclient.extensions.curator: expose the synchronous library
+# functions only. The `_async` variants are dropped, like everywhere else.
+# query_schema_registry is deprecated upstream, so it is not exposed.
+.curatorFunctionsToOmit <- c("query_schema_registry")
+.curatorFunctionFilter <- function(x) {
+  if (endsWith(x$name, "_async") || any(x$name == .curatorFunctionsToOmit)) {
+    NULL
+  } else {
+    x
+  }
+}
+
 # for synapseclient.operations
 .operationsFunctionNamesFilter <- function(x) {
   if (any(x$name == .operationsFunctionNames)) x else NULL
@@ -223,6 +252,39 @@ PYTHON_CLIENT_VERSION <- "4.15"
 )
 .operationsClassFilter <- function(x) {
   if (any(x$name == .operationsClassesToInclude)) x else NULL
+}
+
+# Grid query classes from synapseclient.models.curation. They are not exported
+# from synapseclient.models, so the models pass never sees them. Callers build
+# them to pass a QueryRequest to synValidateRows(), e.g.
+# `QueryRequest(query = GridQuery(column_selection = list(SelectAll())))`.
+# Their only method, to_synapse_request(), is internal and is dropped.
+.curationQueryClassesToInclude <- c(
+  "QueryRequest",
+  "GridQuery",
+  # SelectItem subclasses, for GridQuery's `column_selection`
+  "SelectAll",
+  "SelectByName",
+  "SelectSelection",
+  "CountStar",
+  # Filter subclasses, for GridQuery's `filters`
+  "RowIsValidFilter",
+  "RowIdFilter",
+  "RowSelectionFilter",
+  "RowValidationResultFilter",
+  "CellValueFilter"
+)
+.curationQueryClassFilter <- function(x) {
+  if (!any(x$name == .curationQueryClassesToInclude)) {
+    return(NULL)
+  }
+  if (!is.null(x$methods)) {
+    x$methods <- Filter(
+      function(method) !any(method$name == .modelClassMethodsToOmit),
+      x$methods
+    )
+  }
+  x
 }
 
 # for synapseclient.models

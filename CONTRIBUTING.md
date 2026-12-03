@@ -290,7 +290,7 @@ Sys.setenv(PYTHONPATH = "/path/to/synapsePythonClient")
 devtools::load_all("/path/to/synapser")
 ```
 
-synapser still provisions its uv-managed environment with the pinned `synapseclient[pandas]`, which supplies the dependencies. Python searches `PYTHONPATH` before site-packages, so `import synapseclient` resolves to your checkout, including uncommitted edits.
+synapser still provisions its uv-managed environment with the pinned `synapseclient[pandas,curator]`, which supplies the dependencies. Python searches `PYTHONPATH` before site-packages, so `import synapseclient` resolves to your checkout, including uncommitted edits.
 
 - If the branch adds a Python dependency the pinned version lacks, declare it before loading, e.g. `reticulate::py_require("newdep")`.
 - If you edit the synapsePythonClient checkout after synapser has loaded, restart R to pick up the edits. Python caches `synapseclient` on first import, so re-running `load_all()` in the same session reuses the old code.
@@ -306,7 +306,7 @@ The printed file path should point into your feature-branch checkout, and the ve
 
 ## Python Environment
 
-synapser runs in its own Python environment, which reticulate sets up automatically using uv and the pinned version of `synapseclient[pandas]` (see `R/shared.R`). No manual Python installation or environment setup is required.
+synapser runs in its own Python environment, which reticulate sets up automatically using uv and the pinned version of `synapseclient[pandas,curator]` (see `R/shared.R`). No manual Python installation or environment setup is required.
 
 If Python has not yet been initialized, synapser ignores `RETICULATE_PYTHON`, `use_python()`, activated virtual environments, and project-level `.venv` directories.
 
